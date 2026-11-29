@@ -29,66 +29,6 @@ The crate has no third-party dependencies and can be embedded in Rust applicatio
 
 The archive contains the original VisuAlg software and reference files. This repository provides an independent Rust implementation.
 
-## Original language references
-
-- [VisuAlg 3.0 project archive and documentation files](https://sourceforge.net/projects/visualg30/files/)
-
-The archive contains the original VisuAlg software and reference files. This repository provides an independent Rust implementation.
-
-## Source example
-
-```alg
-algoritmo "exemplo"
-inicio
-  escreval("Olá, VisuAlg!")
-fimalgoritmo
-```
-
-## Use
-
-Add the crate as a dependency:
-
-~~~toml
-[dependencies]
-potoo-visualg-interpreter = { git = "https://github.com/diegopn/potoo-portugol-visualg-interpreter.git", rev = "515d415298a4ce336338584177b7905d263dfe76" }
-~~~
-
-Implement RuntimeIo to provide input and output, then call execute:
-
-~~~rust
-use potoo_visualg_interpreter::{InputPrompt, RuntimeIo, execute};
-
-struct Console;
-
-impl RuntimeIo for Console {
-    fn write(&mut self, text: &str) {
-        print!("{text}");
-    }
-
-    fn read_line(&mut self, prompt: &InputPrompt) -> Result<String, String> {
-        eprint!("{} ({:?}): ", prompt.variable_name, prompt.data_type);
-        let mut input = String::new();
-        std::io::stdin()
-            .read_line(&mut input)
-            .map_err(|error| error.to_string())?;
-        Ok(input.trim_end_matches(['\r', '\n']).to_owned())
-    }
-}
-
-fn main() -> Result<(), Vec<potoo_visualg_interpreter::Diagnostic>> {
-    let source = r#"algoritmo "exemplo"
-inicio
-  escreval("Olá, VisuAlg!")
-fimalgoritmo
-"#;
-    execute(source, &mut Console)
-}
-~~~
-
-Call `parse` instead of `execute` when a host needs to inspect the public syntax tree without running the program.
-
-RuntimeIo::is_debugging enables statement events. RuntimeIo::on_execution_event receives the current source position, visible variable values, and pause reason; return Continue, Step, or Stop to control execution. Hosts can also implement should_stop to interrupt CPU-bound loops, wait for timer, and the data-file callbacks for arquivo. The default wait implementation sleeps for the requested duration; the default data-file callbacks return an error so a host without file support cannot silently ignore the directive.
-
 ## Supported language features
 
 - algoritmo, declaration sections, procedures, functions, typed parameters passed by value or reference, recursion, and retorne
@@ -109,15 +49,28 @@ The parser reports the first lexical or syntax error. Runtime diagnostics includ
 
 Nested procedures and functions are not supported. The compatibility target is the classic 3.0.5.2 language described by the linked manual; other VisuAlg forks and versions have not been validated.
 
+## Source example
+
+```alg
+algoritmo "exemplo"
+inicio
+  escreval("Olá, VisuAlg!")
+fimalgoritmo
+```
+
 ## Development
 
-Run these commands from the repository root:
+Use Rust 1.93 or later for local development. Run these commands from the repository root:
 
-~~~sh
+```sh
 cargo fmt --all -- --check
-cargo check
-cargo test
-~~~
+cargo check --locked
+cargo test --locked --all-targets
+```
+
+## License
+
+This project is licensed under [GPL-3.0-or-later](LICENSE).
 
 ## Support
 
@@ -209,7 +162,6 @@ potoo-visualg exemplo.alg
 
 On macOS, add the `export PATH="$HOME/.local/bin:$PATH"` line to `~/.zprofile` to keep the command available in future sessions.
 
-
 ## Install from source
 
 With Rust 1.93 or later and network access, Cargo can install the command directly from its tagged source:
@@ -220,12 +172,48 @@ cargo install --git https://github.com/diegopn/potoo-portugol-visualg-interprete
 
 ## Use as a Rust library
 
-```toml
+Add the crate as a dependency:
+
+~~~toml
 [dependencies]
 potoo-visualg-interpreter = { git = "https://github.com/diegopn/potoo-portugol-visualg-interpreter.git", rev = "515d415298a4ce336338584177b7905d263dfe76" }
-```
+~~~
 
-The library API lets Rust applications provide their own `RuntimeIo` implementation.
+Implement RuntimeIo to provide input and output, then call execute:
+
+~~~rust
+use potoo_visualg_interpreter::{InputPrompt, RuntimeIo, execute};
+
+struct Console;
+
+impl RuntimeIo for Console {
+    fn write(&mut self, text: &str) {
+        print!("{text}");
+    }
+
+    fn read_line(&mut self, prompt: &InputPrompt) -> Result<String, String> {
+        eprint!("{} ({:?}): ", prompt.variable_name, prompt.data_type);
+        let mut input = String::new();
+        std::io::stdin()
+            .read_line(&mut input)
+            .map_err(|error| error.to_string())?;
+        Ok(input.trim_end_matches(['\r', '\n']).to_owned())
+    }
+}
+
+fn main() -> Result<(), Vec<potoo_visualg_interpreter::Diagnostic>> {
+    let source = r#"algoritmo "exemplo"
+inicio
+  escreval("Olá, VisuAlg!")
+fimalgoritmo
+"#;
+    execute(source, &mut Console)
+}
+~~~
+
+Call `parse` instead of `execute` when a host needs to inspect the public syntax tree without running the program.
+
+RuntimeIo::is_debugging enables statement events. RuntimeIo::on_execution_event receives the current source position, visible variable values, and pause reason; return Continue, Step, or Stop to control execution. Hosts can also implement should_stop to interrupt CPU-bound loops, wait for timer, and the data-file callbacks for arquivo. The default wait implementation sleeps for the requested duration; the default data-file callbacks return an error so a host without file support cannot silently ignore the directive.
 
 ## DOI and citation
 
