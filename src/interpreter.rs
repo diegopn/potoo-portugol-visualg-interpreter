@@ -107,8 +107,7 @@ impl<'a> Interpreter<'a> {
                 self.record_data = true;
             }
         }
-        let globals = self.program.globals.clone();
-        for variable in &globals {
+        for variable in &self.program.globals {
             self.environment
                 .declare(variable, self.options.max_variable_slots)
                 .map_err(|diagnostic| vec![diagnostic])?;
@@ -128,7 +127,8 @@ impl<'a> Interpreter<'a> {
                     )]
                 })?;
         }
-        match self.execute_statements(&self.program.statements.clone()) {
+        let statements = std::mem::take(&mut self.program.statements);
+        match self.execute_statements(&statements) {
             Ok(Flow::Normal) => Ok(()),
             Ok(Flow::Return(_, line, column)) => Err(vec![Diagnostic::new(
                 DiagnosticKind::Runtime,

@@ -19,18 +19,18 @@ pub(crate) struct Token {
     pub(crate) column: usize,
 }
 
-struct Scanner {
-    characters: Vec<char>,
+struct Scanner<'a> {
+    source: &'a str,
     index: usize,
     line: usize,
     column: usize,
     tokens: Vec<Token>,
 }
 
-impl Scanner {
-    fn new(source: &str) -> Self {
+impl<'a> Scanner<'a> {
+    fn new(source: &'a str) -> Self {
         Self {
-            characters: source.chars().collect(),
+            source,
             index: 0,
             line: 1,
             column: 1,
@@ -111,10 +111,7 @@ impl Scanner {
         while self.current().is_some_and(is_identifier_continue) {
             self.advance();
         }
-        let identifier = self.characters[start..self.index]
-            .iter()
-            .collect::<String>()
-            .to_lowercase();
+        let identifier = self.source[start..self.index].to_lowercase();
         self.push(TokenKind::Identifier(identifier), line, column);
     }
 
@@ -148,16 +145,18 @@ impl Scanner {
             let exponent_start = self.index;
             let mut exponent_index = self.index + 1;
             if self
-                .characters
-                .get(exponent_index)
+                .source
+                .get(exponent_index..)
+                .and_then(|remaining| remaining.chars().next())
                 .is_some_and(|character| matches!(character, '+' | '-'))
             {
                 exponent_index += 1;
             }
             let digit_start = exponent_index;
             while self
-                .characters
-                .get(exponent_index)
+                .source
+                .get(exponent_index..)
+                .and_then(|remaining| remaining.chars().next())
                 .is_some_and(|character| character.is_ascii_digit())
             {
                 exponent_index += 1;
@@ -169,9 +168,7 @@ impl Scanner {
             }
         }
 
-        let raw = self.characters[start..self.index]
-            .iter()
-            .collect::<String>();
+        let raw = &self.source[start..self.index];
         let kind = if has_decimal {
             match raw.parse::<f64>() {
                 Ok(value) if value.is_finite() => TokenKind::Real(value),
@@ -274,16 +271,16 @@ impl Scanner {
     }
 
     fn current(&self) -> Option<char> {
-        self.characters.get(self.index).copied()
+        self.source.get(self.index..)?.chars().next()
     }
 
     fn peek(&self, distance: usize) -> Option<char> {
-        self.characters.get(self.index + distance).copied()
+        self.source.get(self.index..)?.chars().nth(distance)
     }
 
     fn advance(&mut self) -> Option<char> {
         let character = self.current()?;
-        self.index += 1;
+        self.index += character.len_utf8();
         if character == '\n' || character == '\r' && self.current() != Some('\n') {
             self.line += 1;
             self.column = 1;
@@ -382,5 +379,14 @@ mod tests {
                 .iter()
                 .any(|token| token.kind == TokenKind::Symbol(':'))
         );
+    }
+
+    #[test]
+    fn unicode_source_keeps_scalar_columns() {
+        let tokens = scan("\"ação\"").expect("the source should tokenize");
+
+        assert!(matches!(&tokens[0].kind, TokenKind::String(text) if text == "ação"));
+        let eof = tokens.last().expect("EOF token should exist");
+        assert_eq!((eof.line, eof.column), (1, 7));
     }
 }
