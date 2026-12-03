@@ -19,7 +19,16 @@
   <img alt="CLI" src="https://img.shields.io/badge/CLI-6A4C93?style=for-the-badge">
 </p>
 
-Originally developed as part of the Potoo IDE project, this interpreter is an independent Rust software package intended to be distributed separately from the IDE. It can be embedded as a library in other Rust projects or run as a standalone command-line tool on Linux, macOS, and Windows.
+Run classic VisuAlg algorithms in a reusable interpreter for teaching and automated exercises.
+
+**Key features**
+
+- Use typed variables, vectors, matrices, procedures, functions, and recursion.
+- Write branches, selection, counted and conditional loops, and formatted output.
+- Use the documented numeric, text, and random functions.
+- Read and write data through host-provided RuntimeIo operations.
+- Inspect source-located diagnostics and debugger snapshots, including array elements.
+
 
 The crate has no third-party dependencies and can be embedded in Rust applications. The compatibility target is classic VisuAlg 3.0.5.2. The linked online archive labels its manual pages 3.0.5.2, while the built-in functions page identifies its catalog as VisuAlg 2.0, so the source version is not fully consistent. Compatibility testing is ongoing; the crate does not invoke or bundle the original VisuAlg application.
 
@@ -67,25 +76,6 @@ cargo fmt --all -- --check
 cargo check --locked
 cargo test --locked --all-targets
 ```
-
-## License
-
-This project is licensed under [GPL-3.0-or-later](LICENSE).
-
-## Support
-
-If this interpreter is useful in your work, you can support its continued development:
-
-<p align="left">
-  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
-</p>
-
-## Project policies
-
-- [Code of conduct](CODE_OF_CONDUCT.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-- [GPL-3.0-or-later license](LICENSE)
 
 ## Standalone command-line runner
 
@@ -214,6 +204,24 @@ fimalgoritmo
 Call `parse` instead of `execute` when a host needs to inspect the public syntax tree without running the program.
 
 RuntimeIo::is_debugging enables statement events. RuntimeIo::on_execution_event receives the current source position, visible variable values, and pause reason; return Continue, Step, or Stop to control execution. Hosts can also implement should_stop to interrupt CPU-bound loops, wait for timer, and the data-file callbacks for arquivo. The default wait implementation sleeps for the requested duration; the default data-file callbacks return an error so a host without file support cannot silently ignore the directive.
+
+## License
+
+This project is licensed under [GPL-3.0-or-later](LICENSE).
+
+## Support
+
+If this interpreter is useful in your work, you can support its continued development:
+
+<p align="left">
+  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
+</p>
+
+## Project policies
+
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
 
 ## DOI and citation
 
