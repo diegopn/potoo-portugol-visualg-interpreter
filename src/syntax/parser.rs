@@ -1168,7 +1168,7 @@ mod tests {
 
     #[test]
     fn parses_existing_visualg_sample_and_algorithm_sections() {
-        let program = parse_default(include_str!("../tests/fixtures/visualg-voting.alg"))
+        let program = parse_default(include_str!("../../tests/fixtures/visualg-voting.alg"))
             .expect("the IDE sample should parse");
 
         assert_eq!(program.globals.len(), 1);

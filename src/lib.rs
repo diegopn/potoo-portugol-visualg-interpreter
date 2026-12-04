@@ -1,13 +1,11 @@
 #![doc = include_str!("../README.md")]
 
-pub mod ast;
-mod builtins;
-mod environment;
-mod format;
-mod interpreter;
-mod lexer;
-mod parser;
-mod value;
+mod runtime;
+mod syntax;
+
+pub(crate) use runtime::{builtins, environment, format, interpreter, value};
+pub use syntax::ast;
+pub(crate) use syntax::{lexer, parser};
 
 use std::fmt;
 use std::time::Duration;
