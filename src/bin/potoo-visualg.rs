@@ -1,23 +1,27 @@
 use std::{
     fs,
-    io::{self, BufRead, Write},
+    io::{self, BufRead, BufWriter, Write},
     process::ExitCode,
 };
 
 use potoo_visualg_interpreter::RuntimeIo;
 
-struct ConsoleIo;
+struct ConsoleIo<W: Write>(BufWriter<W>);
 
-impl RuntimeIo for ConsoleIo {
+impl<W: Write> RuntimeIo for ConsoleIo<W> {
     fn write(&mut self, text: &str) {
-        let _ = io::stdout().write_all(text.as_bytes());
-        let _ = io::stdout().flush();
+        let _ = self.0.write_all(text.as_bytes());
+    }
+
+    fn stop_polling_enabled(&self) -> bool {
+        false
     }
 
     fn read_line(
         &mut self,
         prompt: &potoo_visualg_interpreter::InputPrompt,
     ) -> Result<String, String> {
+        self.0.flush().map_err(|error| error.to_string())?;
         eprint!("{}: ", prompt.variable_name);
         read_console_line()
     }
@@ -65,7 +69,15 @@ fn main() -> ExitCode {
         }
     };
 
-    match potoo_visualg_interpreter::execute(&source, &mut ConsoleIo) {
+    let stdout = io::stdout();
+    let mut console = ConsoleIo(BufWriter::new(stdout.lock()));
+    let execution = potoo_visualg_interpreter::execute(&source, &mut console);
+    if let Err(error) = console.0.flush() {
+        eprintln!("cannot flush standard output: {error}");
+        return ExitCode::FAILURE;
+    }
+
+    match execution {
         Ok(_) => ExitCode::SUCCESS,
         Err(diagnostics) => {
             for diagnostic in diagnostics {

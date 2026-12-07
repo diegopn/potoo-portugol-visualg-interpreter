@@ -150,6 +150,27 @@ fimalgoritmo
 }
 
 #[test]
+fn calls_zero_argument_functions_as_identifiers() {
+    let source = r#"algoritmo "funcao implicita"
+var
+  resultado: inteiro
+funcao resposta(): inteiro
+inicio
+  retorne 42
+fimfuncao
+inicio
+  resultado <- resposta
+  escreva(resultado)
+fimalgoritmo
+"#;
+    let mut io = TestIo::default();
+
+    execute(source, &mut io).expect("a zero-argument function identifier should execute");
+
+    assert_eq!(io.output, " 42");
+}
+
+#[test]
 fn supports_recursive_factorial() {
     let source = r#"algoritmo "fatorial"
 funcao fatorial(n: inteiro): inteiro

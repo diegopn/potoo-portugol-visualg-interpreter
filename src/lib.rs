@@ -123,6 +123,12 @@ pub trait RuntimeIo {
         false
     }
 
+    /// Whether the runtime should poll [`RuntimeIo::should_stop`]. Read once per run.
+    /// Defaults to `true` to preserve stop requests for existing hosts.
+    fn stop_polling_enabled(&self) -> bool {
+        true
+    }
+
     /// Reads an optional sequence of lines from a program data file.
     fn read_data_file(&mut self, _path: &str) -> Result<Option<Vec<String>>, String> {
         Err("o host não oferece suporte a arquivos de dados".to_owned())
