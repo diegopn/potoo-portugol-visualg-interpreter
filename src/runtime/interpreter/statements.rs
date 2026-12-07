@@ -51,121 +51,17 @@ impl<'a> Interpreter<'a> {
                 condition,
                 then_branch,
                 else_branch,
-            } => {
-                let value = self.evaluate(condition)?;
-                if self.stopped {
-                    return Ok(Flow::Stop);
-                }
-                let Value::Logical(condition_value) = value else {
-                    return Err(runtime_error(
-                        condition,
-                        "a condição de 'se' precisa ser lógica",
-                    ));
-                };
-                if condition_value {
-                    self.execute_statements(then_branch)
-                } else {
-                    self.execute_statements(else_branch)
-                }
-            }
+            } => self.execute_if(condition, then_branch, else_branch),
             StatementKind::Choice {
                 expression,
                 cases,
                 default,
-            } => {
-                let selected = self.evaluate(expression)?;
-                if self.stopped {
-                    return Ok(Flow::Stop);
-                }
-                for case in cases {
-                    for value in &case.values {
-                        let candidate = self.evaluate(value)?;
-                        if self.stopped {
-                            return Ok(Flow::Stop);
-                        }
-                        if matches!(
-                            compare_values(selected.clone(), "=", candidate, expression)?,
-                            Value::Logical(true)
-                        ) {
-                            return self.execute_statements(&case.body);
-                        }
-                    }
-                }
-                self.execute_statements(default)
-            }
+            } => self.execute_choice(expression, cases, default),
             StatementKind::While { condition, body } => {
-                let mut first_iteration = true;
-                loop {
-                    if !first_iteration {
-                        self.tick(statement)?;
-                        if self.stopped || self.before_statement(statement)? {
-                            return Ok(Flow::Stop);
-                        }
-                    }
-                    first_iteration = false;
-                    let condition_value = self.evaluate(condition)?;
-                    if self.stopped {
-                        return Ok(Flow::Stop);
-                    }
-                    match condition_value {
-                        Value::Logical(true) => {}
-                        Value::Logical(false) => break,
-                        _ => {
-                            return Err(runtime_error(
-                                condition,
-                                "a condição de 'enquanto' precisa ser lógica",
-                            ));
-                        }
-                    }
-                    self.loop_depth += 1;
-                    let result = self.execute_statements(body);
-                    self.loop_depth -= 1;
-                    match result? {
-                        Flow::Normal => {}
-                        Flow::Break(_, _) => break,
-                        Flow::Stop => return Ok(Flow::Stop),
-                        flow @ Flow::Return(_, _, _) => return Ok(flow),
-                    }
-                }
-                Ok(Flow::Normal)
+                self.execute_while(statement, condition, body)
             }
             StatementKind::Repeat { body, condition } => {
-                let mut first_iteration = true;
-                loop {
-                    if !first_iteration {
-                        self.tick(statement)?;
-                        if self.stopped || self.before_statement(statement)? {
-                            return Ok(Flow::Stop);
-                        }
-                    }
-                    first_iteration = false;
-                    self.loop_depth += 1;
-                    let result = self.execute_statements(body);
-                    self.loop_depth -= 1;
-                    match result? {
-                        Flow::Normal => {}
-                        Flow::Break(_, _) => break,
-                        Flow::Stop => return Ok(Flow::Stop),
-                        flow @ Flow::Return(_, _, _) => return Ok(flow),
-                    }
-                    if let Some(condition) = condition {
-                        let condition_value = self.evaluate(condition)?;
-                        if self.stopped {
-                            return Ok(Flow::Stop);
-                        }
-                        match condition_value {
-                            Value::Logical(true) => break,
-                            Value::Logical(false) => {}
-                            _ => {
-                                return Err(runtime_error(
-                                    condition,
-                                    "a condição de 'ate' precisa ser lógica",
-                                ));
-                            }
-                        }
-                    }
-                }
-                Ok(Flow::Normal)
+                self.execute_repeat(statement, body, condition.as_ref())
             }
             StatementKind::For {
                 variable,
@@ -173,83 +69,7 @@ impl<'a> Interpreter<'a> {
                 end,
                 step,
                 body,
-            } => {
-                let start = self.evaluate_integer(start)?;
-                if self.stopped {
-                    return Ok(Flow::Stop);
-                }
-                let end = self.evaluate_integer(end)?;
-                if self.stopped {
-                    return Ok(Flow::Stop);
-                }
-                let step = match step {
-                    Some(step) => self.evaluate_integer(step)?,
-                    None => 1,
-                };
-                if self.stopped {
-                    return Ok(Flow::Stop);
-                }
-                if step == 0 {
-                    return Err(runtime_error(
-                        statement,
-                        "o passo de 'para' não pode ser zero",
-                    ));
-                }
-                let target = Expression {
-                    kind: ExpressionKind::Identifier(variable.clone()),
-                    line: statement.line,
-                    column: statement.column,
-                };
-                let (cell, data_type) = self.locate_cell(&target)?;
-                if data_type != Type::Integer {
-                    return Err(runtime_error(
-                        &target,
-                        "a variável de 'para' precisa ser inteira",
-                    ));
-                }
-                *cell.borrow_mut() = Value::Integer(start);
-                let mut first_iteration = true;
-                loop {
-                    if !first_iteration {
-                        self.tick(statement)?;
-                        if self.stopped || self.before_statement(statement)? {
-                            return Ok(Flow::Stop);
-                        }
-                    }
-                    first_iteration = false;
-                    let value = {
-                        let current = cell.borrow();
-                        let Value::Integer(value) = &*current else {
-                            unreachable!("a para counter is checked to be inteiro before the loop")
-                        };
-                        *value
-                    };
-                    if !(if step > 0 { value <= end } else { value >= end }) {
-                        break;
-                    }
-                    self.loop_depth += 1;
-                    let result = self.execute_statements(body);
-                    self.loop_depth -= 1;
-                    match result? {
-                        Flow::Normal => {}
-                        Flow::Break(_, _) => break,
-                        Flow::Stop => return Ok(Flow::Stop),
-                        flow @ Flow::Return(_, _, _) => return Ok(flow),
-                    }
-                    let next_value = {
-                        let current = cell.borrow();
-                        let Value::Integer(value) = &*current else {
-                            unreachable!("the para counter keeps its declared integer type")
-                        };
-                        value.checked_add(step)
-                    };
-                    let Some(next_value) = next_value else {
-                        break;
-                    };
-                    *cell.borrow_mut() = Value::Integer(next_value);
-                }
-                Ok(Flow::Normal)
-            }
+            } => self.execute_for(statement, variable, start, end, step.as_ref(), body),
             StatementKind::Break => {
                 if self.loop_depth == 0 {
                     return Err(runtime_error(
@@ -311,6 +131,226 @@ impl<'a> Interpreter<'a> {
                 Ok(Flow::Normal)
             }
         }
+    }
+
+    fn execute_if(
+        &mut self,
+        condition: &Expression,
+        then_branch: &[Statement],
+        else_branch: &[Statement],
+    ) -> Result<Flow, Diagnostic> {
+        let value = self.evaluate(condition)?;
+        if self.stopped {
+            return Ok(Flow::Stop);
+        }
+        let Value::Logical(condition_value) = value else {
+            return Err(runtime_error(
+                condition,
+                "a condição de 'se' precisa ser lógica",
+            ));
+        };
+        if condition_value {
+            self.execute_statements(then_branch)
+        } else {
+            self.execute_statements(else_branch)
+        }
+    }
+
+    fn execute_choice(
+        &mut self,
+        expression: &Expression,
+        cases: &[crate::ast::ChoiceCase],
+        default: &[Statement],
+    ) -> Result<Flow, Diagnostic> {
+        let selected = self.evaluate(expression)?;
+        if self.stopped {
+            return Ok(Flow::Stop);
+        }
+        for case in cases {
+            for value in &case.values {
+                let candidate = self.evaluate(value)?;
+                if self.stopped {
+                    return Ok(Flow::Stop);
+                }
+                if matches!(
+                    compare_values(selected.clone(), "=", candidate, expression)?,
+                    Value::Logical(true)
+                ) {
+                    return self.execute_statements(&case.body);
+                }
+            }
+        }
+        self.execute_statements(default)
+    }
+
+    fn execute_while(
+        &mut self,
+        statement: &Statement,
+        condition: &Expression,
+        body: &[Statement],
+    ) -> Result<Flow, Diagnostic> {
+        let mut first_iteration = true;
+        loop {
+            if !first_iteration {
+                self.tick(statement)?;
+                if self.stopped || self.before_statement(statement)? {
+                    return Ok(Flow::Stop);
+                }
+            }
+            first_iteration = false;
+            let condition_value = self.evaluate(condition)?;
+            if self.stopped {
+                return Ok(Flow::Stop);
+            }
+            match condition_value {
+                Value::Logical(true) => {}
+                Value::Logical(false) => break,
+                _ => {
+                    return Err(runtime_error(
+                        condition,
+                        "a condição de 'enquanto' precisa ser lógica",
+                    ));
+                }
+            }
+            match self.execute_loop_body(body)? {
+                Flow::Normal => {}
+                Flow::Break(_, _) => break,
+                Flow::Stop => return Ok(Flow::Stop),
+                flow @ Flow::Return(_, _, _) => return Ok(flow),
+            }
+        }
+        Ok(Flow::Normal)
+    }
+
+    fn execute_repeat(
+        &mut self,
+        statement: &Statement,
+        body: &[Statement],
+        condition: Option<&Expression>,
+    ) -> Result<Flow, Diagnostic> {
+        let mut first_iteration = true;
+        loop {
+            if !first_iteration {
+                self.tick(statement)?;
+                if self.stopped || self.before_statement(statement)? {
+                    return Ok(Flow::Stop);
+                }
+            }
+            first_iteration = false;
+            match self.execute_loop_body(body)? {
+                Flow::Normal => {}
+                Flow::Break(_, _) => break,
+                Flow::Stop => return Ok(Flow::Stop),
+                flow @ Flow::Return(_, _, _) => return Ok(flow),
+            }
+            if let Some(condition) = condition {
+                let condition_value = self.evaluate(condition)?;
+                if self.stopped {
+                    return Ok(Flow::Stop);
+                }
+                match condition_value {
+                    Value::Logical(true) => break,
+                    Value::Logical(false) => {}
+                    _ => {
+                        return Err(runtime_error(
+                            condition,
+                            "a condição de 'ate' precisa ser lógica",
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(Flow::Normal)
+    }
+
+    fn execute_for(
+        &mut self,
+        statement: &Statement,
+        variable: &str,
+        start: &Expression,
+        end: &Expression,
+        step: Option<&Expression>,
+        body: &[Statement],
+    ) -> Result<Flow, Diagnostic> {
+        let start = self.evaluate_integer(start)?;
+        if self.stopped {
+            return Ok(Flow::Stop);
+        }
+        let end = self.evaluate_integer(end)?;
+        if self.stopped {
+            return Ok(Flow::Stop);
+        }
+        let step = match step {
+            Some(step) => self.evaluate_integer(step)?,
+            None => 1,
+        };
+        if self.stopped {
+            return Ok(Flow::Stop);
+        }
+        if step == 0 {
+            return Err(runtime_error(
+                statement,
+                "o passo de 'para' não pode ser zero",
+            ));
+        }
+        let target = Expression {
+            kind: ExpressionKind::Identifier(variable.to_owned()),
+            line: statement.line,
+            column: statement.column,
+        };
+        let (cell, data_type) = self.locate_cell(&target)?;
+        if data_type != Type::Integer {
+            return Err(runtime_error(
+                &target,
+                "a variável de 'para' precisa ser inteira",
+            ));
+        }
+        *cell.borrow_mut() = Value::Integer(start);
+        let mut first_iteration = true;
+        loop {
+            if !first_iteration {
+                self.tick(statement)?;
+                if self.stopped || self.before_statement(statement)? {
+                    return Ok(Flow::Stop);
+                }
+            }
+            first_iteration = false;
+            let value = {
+                let current = cell.borrow();
+                let Value::Integer(value) = &*current else {
+                    unreachable!("a para counter is checked to be inteiro before the loop")
+                };
+                *value
+            };
+            if !(if step > 0 { value <= end } else { value >= end }) {
+                break;
+            }
+            match self.execute_loop_body(body)? {
+                Flow::Normal => {}
+                Flow::Break(_, _) => break,
+                Flow::Stop => return Ok(Flow::Stop),
+                flow @ Flow::Return(_, _, _) => return Ok(flow),
+            }
+            let next_value = {
+                let current = cell.borrow();
+                let Value::Integer(value) = &*current else {
+                    unreachable!("the para counter keeps its declared integer type")
+                };
+                value.checked_add(step)
+            };
+            let Some(next_value) = next_value else {
+                break;
+            };
+            *cell.borrow_mut() = Value::Integer(next_value);
+        }
+        Ok(Flow::Normal)
+    }
+
+    fn execute_loop_body(&mut self, body: &[Statement]) -> Result<Flow, Diagnostic> {
+        self.loop_depth += 1;
+        let result = self.execute_statements(body);
+        self.loop_depth -= 1;
+        result
     }
 
     pub(super) fn before_statement(&mut self, statement: &Statement) -> Result<bool, Diagnostic> {
