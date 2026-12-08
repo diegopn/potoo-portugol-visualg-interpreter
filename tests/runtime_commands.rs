@@ -312,6 +312,37 @@ fn stop_is_polled_inside_cpu_loops_without_debugging() {
 }
 
 #[test]
+fn disabled_stop_polling_skips_host_checks() {
+    struct NoStopPolling {
+        checks: usize,
+    }
+
+    impl RuntimeIo for NoStopPolling {
+        fn write(&mut self, _text: &str) {}
+
+        fn read_line(&mut self, _prompt: &InputPrompt) -> Result<String, String> {
+            Err("unexpected input".to_owned())
+        }
+
+        fn should_stop(&mut self) -> bool {
+            self.checks += 1;
+            false
+        }
+
+        fn stop_polling_enabled(&self) -> bool {
+            false
+        }
+    }
+
+    let source = "algoritmo \"sem polling\"\nvar\ni: inteiro\ninicio\npara i de 1 ate 20 faca\nescreva(\"\")\nfimpara\nfimalgoritmo\n";
+    let mut io = NoStopPolling { checks: 0 };
+
+    execute(source, &mut io).expect("the finite loop should execute");
+
+    assert_eq!(io.checks, 0);
+}
+
+#[test]
 fn empty_cpu_loops_are_bounded_by_the_execution_step_limit() {
     let source =
         "algoritmo \"limite\"\ninicio\nenquanto verdadeiro faca\nfimenquanto\nfimalgoritmo\n";

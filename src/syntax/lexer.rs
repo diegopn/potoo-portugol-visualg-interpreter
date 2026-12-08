@@ -40,6 +40,10 @@ impl<'a> Scanner<'a> {
 
     fn scan(mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
         while let Some(character) = self.current() {
+            if matches!(character, ' ' | '\t' | '\u{000c}') {
+                self.skip_horizontal_whitespace();
+                continue;
+            }
             let line = self.line;
             let column = self.column;
             match character {
@@ -53,9 +57,6 @@ impl<'a> Scanner<'a> {
                 '\r' => {
                     self.advance();
                     self.push(TokenKind::Newline, line, column);
-                }
-                ' ' | '\t' | '\u{000c}' => {
-                    self.advance();
                 }
                 '/' if self.peek(1) == Some('/') => self.skip_comment(),
                 '"' => self.scan_string(line, column)?,
@@ -268,6 +269,16 @@ impl<'a> Scanner<'a> {
         {
             self.advance();
         }
+    }
+
+    fn skip_horizontal_whitespace(&mut self) {
+        let remaining = &self.source[self.index..];
+        let skipped = remaining
+            .bytes()
+            .take_while(|byte| matches!(byte, b' ' | b'\t' | 0x0c))
+            .count();
+        self.index += skipped;
+        self.column += skipped;
     }
 
     fn current(&self) -> Option<char> {

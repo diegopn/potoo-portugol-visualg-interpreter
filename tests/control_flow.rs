@@ -150,6 +150,58 @@ fimalgoritmo
 }
 
 #[test]
+fn local_declarations_functions_and_nested_blocks_keep_their_shared_state() {
+    let source = r#"algoritmo "declaracoes e blocos"
+var
+  valor: inteiro
+funcao avancar(quantidade: inteiro): inteiro
+var
+  calculado: inteiro
+inicio
+  calculado <- valor + quantidade
+  retorne calculado
+fimfuncao
+inicio
+  valor <- 0
+  enquanto valor < 2 faca
+    se valor = 0 entao
+      valor <- avancar(1)
+    senao
+      valor <- avancar(1)
+    fimse
+  fimenquanto
+  escreval(valor)
+fimalgoritmo
+"#;
+    let mut io = TestIo::default();
+
+    execute(source, &mut io).expect("local declarations and nested routine calls should execute");
+
+    assert_eq!(io.output, " 2\n");
+}
+
+#[test]
+fn calls_zero_argument_functions_as_identifiers() {
+    let source = r#"algoritmo "funcao implicita"
+var
+  resultado: inteiro
+funcao resposta(): inteiro
+inicio
+  retorne 42
+fimfuncao
+inicio
+  resultado <- resposta
+  escreva(resultado)
+fimalgoritmo
+"#;
+    let mut io = TestIo::default();
+
+    execute(source, &mut io).expect("a zero-argument function identifier should execute");
+
+    assert_eq!(io.output, " 42");
+}
+
+#[test]
 fn supports_recursive_factorial() {
     let source = r#"algoritmo "fatorial"
 funcao fatorial(n: inteiro): inteiro

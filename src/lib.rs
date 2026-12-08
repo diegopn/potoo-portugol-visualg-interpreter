@@ -1,13 +1,11 @@
 #![doc = include_str!("../README.md")]
 
-pub mod ast;
-mod builtins;
-mod environment;
-mod format;
-mod interpreter;
-mod lexer;
-mod parser;
-mod value;
+mod runtime;
+mod syntax;
+
+pub(crate) use runtime::{builtins, environment, format, interpreter, value};
+pub use syntax::ast;
+pub(crate) use syntax::{lexer, parser};
 
 use std::fmt;
 use std::time::Duration;
@@ -123,6 +121,12 @@ pub trait RuntimeIo {
     /// Allows a host to interrupt a CPU-bound loop while the program is running.
     fn should_stop(&mut self) -> bool {
         false
+    }
+
+    /// Whether the runtime should poll [`RuntimeIo::should_stop`]. Read once per run.
+    /// Defaults to `true` to preserve stop requests for existing hosts.
+    fn stop_polling_enabled(&self) -> bool {
+        true
     }
 
     /// Reads an optional sequence of lines from a program data file.
