@@ -372,6 +372,10 @@ impl<'a> Interpreter<'a> {
                 .map_err(|message| {
                     runtime_error(statement, &format!("falha durante 'timer': {message}"))
                 })?;
+            if self.stop_polling && self.io.should_stop() {
+                self.stopped = true;
+                return Ok(true);
+            }
         }
         let pause_reason = match &statement.kind {
             StatementKind::Pause => Some(PauseReason::Pause),
