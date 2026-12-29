@@ -114,9 +114,7 @@ pub trait RuntimeIo {
     fn clear_output(&mut self) {}
 
     /// Clears the simulated console without requiring the host to erase output history.
-    fn clear_screen(&mut self) {
-        self.clear_output();
-    }
+    fn clear_screen(&mut self) {}
 
     /// Allows a host to interrupt a CPU-bound loop while the program is running.
     fn should_stop(&mut self) -> bool {

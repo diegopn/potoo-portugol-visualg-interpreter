@@ -14,26 +14,28 @@ impl<'a> Interpreter<'a> {
             }
             ExpressionKind::Logical(value) => Ok(Value::Logical(*value)),
             ExpressionKind::Identifier(name) => {
-                if crate::builtins::contains(name) {
-                    if matches!(name.as_str(), "pi" | "rand") {
-                        return crate::builtins::call(
-                            name,
-                            Vec::new(),
-                            expression,
-                            self.options.max_string_bytes,
-                        );
-                    }
+                if let Ok(binding) = self.environment.lookup(name, expression) {
+                    return Ok(binding.value.borrow().clone());
                 }
-                if self
-                    .routines
-                    .get(name)
-                    .is_some_and(|routine| routine.parameters.is_empty())
+                if let Some(routine) = self.routines.get(name)
+                    && routine.parameters.is_empty()
                 {
+                    if routine.kind == RoutineKind::Procedure {
+                        return Err(runtime_error(expression, "procedimento não produz valor"));
+                    }
                     return self.call_routine(name, &[], expression);
                 }
-                let binding = self.environment.lookup(name, expression)?;
-                let value = binding.value.borrow().clone();
-                Ok(value)
+                if matches!(name.as_str(), "pi" | "rand") {
+                    return crate::builtins::call(
+                        name,
+                        Vec::new(),
+                        expression,
+                        self.options.max_string_bytes,
+                    );
+                }
+                self.environment
+                    .lookup(name, expression)
+                    .map(|binding| binding.value.borrow().clone())
             }
             ExpressionKind::Unary { operator, operand } => {
                 let value = self.evaluate(operand)?;
@@ -52,6 +54,10 @@ impl<'a> Interpreter<'a> {
                 if self.stopped {
                     return Ok(Value::Void);
                 }
+                let value = match (value, data_type) {
+                    (Value::Integer(number), Type::Real) => Value::Real(number as f64),
+                    (value, _) => value,
+                };
                 let value = value
                     .coerce_to(data_type)
                     .map_err(|message| runtime_error(target.as_ref(), &message))?;
@@ -60,6 +66,12 @@ impl<'a> Interpreter<'a> {
                 Ok(value)
             }
             ExpressionKind::Call { name, arguments } => {
+                if let Some(routine) = self.routines.get(name) {
+                    if routine.kind == RoutineKind::Procedure {
+                        return Err(runtime_error(expression, "procedimento não produz valor"));
+                    }
+                    return self.call_routine(name, arguments, expression);
+                }
                 if crate::builtins::contains(name) {
                     let mut values = Vec::with_capacity(arguments.len());
                     for argument in arguments {

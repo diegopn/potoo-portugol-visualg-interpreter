@@ -17,6 +17,8 @@ pub(crate) struct Parser {
     tokens: Vec<Token>,
     index: usize,
     pub(super) max_depth: usize,
+    expression_nesting: usize,
+    expression_operations: usize,
 }
 
 impl Parser {
@@ -25,6 +27,8 @@ impl Parser {
             tokens,
             index: 0,
             max_depth,
+            expression_nesting: 0,
+            expression_operations: 0,
         }
     }
 
@@ -37,7 +41,7 @@ impl Parser {
         self.expect_keyword("algoritmo")?;
         match self.advance().kind {
             TokenKind::String(_) => {}
-            _ => return self.error_current("esperado o nome do algoritmo entre aspas"),
+            _ => return self.error_previous("esperado o nome do algoritmo entre aspas"),
         }
         self.finish_line()?;
 
@@ -64,7 +68,7 @@ impl Parser {
                 let token = self.advance();
                 let path = match token.kind {
                     TokenKind::String(path) => path,
-                    _ => return self.error_current("esperado o nome do arquivo entre aspas"),
+                    _ => return self.error_previous("esperado o nome do arquivo entre aspas"),
                 };
                 arquivo = Some(DataFileDeclaration {
                     path,

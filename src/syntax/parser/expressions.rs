@@ -27,6 +27,20 @@ impl Parser {
         minimum_precedence: u8,
         depth: usize,
     ) -> Result<Expression, Vec<Diagnostic>> {
+        if self.expression_nesting == 0 {
+            self.expression_operations = 0;
+        }
+        self.expression_nesting += 1;
+        let result = self.parse_expression_inner(minimum_precedence, depth);
+        self.expression_nesting -= 1;
+        result
+    }
+
+    fn parse_expression_inner(
+        &mut self,
+        minimum_precedence: u8,
+        depth: usize,
+    ) -> Result<Expression, Vec<Diagnostic>> {
         self.check_depth(depth)?;
         let mut left = self.parse_prefix(depth)?;
         loop {
@@ -36,6 +50,10 @@ impl Parser {
             if precedence < minimum_precedence {
                 break;
             }
+            if self.expression_operations >= self.max_depth.min(128) {
+                return self.error_current("expressão excede o limite de operações");
+            }
+            self.expression_operations += 1;
             self.advance();
             let next_minimum = if right_associative {
                 precedence
@@ -69,6 +87,14 @@ impl Parser {
         };
         if let Some(operator) = unary_operator {
             self.advance();
+            if operator == "-" && self.current().kind == TokenKind::IntegerMinMagnitude {
+                self.advance();
+                return Ok(Expression {
+                    kind: ExpressionKind::Integer(i64::MIN),
+                    line: token.line,
+                    column: token.column,
+                });
+            }
             let operand = self.parse_expression(7, depth + 1)?;
             return Ok(Expression {
                 kind: ExpressionKind::Unary {
@@ -184,7 +210,7 @@ impl Parser {
     }
 
     fn check_depth(&self, depth: usize) -> Result<(), Vec<Diagnostic>> {
-        if depth > self.max_depth {
+        if depth > self.max_depth.min(128) {
             return self.error_current(&format!(
                 "profundidade máxima de análise ({}) excedida",
                 self.max_depth

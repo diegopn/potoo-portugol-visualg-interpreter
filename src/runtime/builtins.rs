@@ -47,6 +47,24 @@ pub(crate) fn call(
     expression: &Expression,
     max_string_bytes: usize,
 ) -> Result<Value, Diagnostic> {
+    let value = call_inner(name, arguments, expression, max_string_bytes)?;
+    if let Value::Text(text) = &value
+        && text.len() > max_string_bytes
+    {
+        return Err(runtime_error(
+            expression,
+            "texto retornado pela função excede o limite",
+        ));
+    }
+    Ok(value)
+}
+
+fn call_inner(
+    name: &str,
+    arguments: Vec<Value>,
+    expression: &Expression,
+    max_string_bytes: usize,
+) -> Result<Value, Diagnostic> {
     let (minimum, maximum) = match name {
         "exp" => (2, 2),
         "copia" => (3, 3),
@@ -87,15 +105,6 @@ pub(crate) fn call(
             )),
         }
     };
-    let real_only = |index: usize| -> Result<f64, Diagnostic> {
-        match argument(index) {
-            Value::Real(value) => Ok(*value),
-            value => Err(runtime_error(
-                expression,
-                &format!("'{name}' exige valor real, recebeu {}", value.type_name()),
-            )),
-        }
-    };
     let integer = |index: usize| -> Result<i64, Diagnostic> {
         match argument(index) {
             Value::Integer(value) => Ok(*value),
@@ -129,7 +138,7 @@ pub(crate) fn call(
                     "'RandI' exige um limite maior que zero",
                 ));
             }
-            Value::Integer((random_unit() * upper as f64) as i64)
+            Value::Integer(random_integer(0, upper - 1))
         }
         "abs" => match argument(0) {
             Value::Integer(value) => Value::Integer(
@@ -160,7 +169,7 @@ pub(crate) fn call(
             finite(1.0 / tangent, expression, "resultado inválido em 'CoTan'")?
         }
         "exp" => {
-            let value = real_only(0)?.powf(real_only(1)?);
+            let value = real(0)?.powf(real(1)?);
             finite(value, expression, "resultado inválido em 'Exp'")?
         }
         "grauprad" => Value::Real(real(0)?.to_radians()),
@@ -397,4 +406,21 @@ pub(crate) fn random_u64() -> u64 {
 
 pub(crate) fn random_unit() -> f64 {
     (random_u64() >> 11) as f64 / ((1_u64 << 53) as f64)
+}
+
+pub(crate) fn random_integer(minimum: i64, maximum: i64) -> i64 {
+    let width = (i128::from(maximum) - i128::from(minimum) + 1) as u128;
+    let offset = if width == (1_u128 << 64) {
+        u128::from(crate::builtins::random_u64())
+    } else {
+        let bound = width as u64;
+        let threshold = bound.wrapping_neg() % bound;
+        loop {
+            let sample = crate::builtins::random_u64();
+            if sample >= threshold {
+                break u128::from(sample % bound);
+            }
+        }
+    };
+    (i128::from(minimum) + offset as i128) as i64
 }

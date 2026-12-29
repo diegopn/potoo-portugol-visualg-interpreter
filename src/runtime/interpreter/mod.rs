@@ -47,6 +47,7 @@ pub(crate) struct Interpreter<'a> {
     data_lines: Vec<String>,
     data_index: usize,
     record_data: bool,
+    record_file_created: bool,
     file_bytes: usize,
     echo_input: bool,
     timer_millis: Option<u64>,
@@ -85,6 +86,7 @@ impl<'a> Interpreter<'a> {
             data_lines: Vec::new(),
             data_index: 0,
             record_data: false,
+            record_file_created: false,
             file_bytes: 0,
             echo_input: false,
             timer_millis: None,
@@ -100,7 +102,14 @@ impl<'a> Interpreter<'a> {
         if let Some(declaration) = &file_declaration {
             let path = declaration.path.clone();
             self.data_path = Some(path.clone());
-            let lines = self.io.read_data_file(&path).map_err(|message| {
+            if self.stop_polling && self.io.should_stop() {
+                return Ok(());
+            }
+            let result = self.io.read_data_file(&path);
+            if self.stop_polling && self.io.should_stop() {
+                return Ok(());
+            }
+            let lines = result.map_err(|message| {
                 vec![Diagnostic::new(
                     DiagnosticKind::Runtime,
                     format!("não foi possível ler o arquivo de dados: {message}"),
@@ -132,21 +141,6 @@ impl<'a> Interpreter<'a> {
             self.environment
                 .declare(variable, self.options.max_variable_slots)
                 .map_err(|diagnostic| vec![diagnostic])?;
-        }
-        if self.record_data {
-            let declaration = file_declaration
-                .as_ref()
-                .expect("recording requires an arquivo declaration");
-            self.io
-                .create_data_file(&declaration.path)
-                .map_err(|message| {
-                    vec![Diagnostic::new(
-                        DiagnosticKind::Runtime,
-                        format!("não foi possível criar o arquivo de dados: {message}"),
-                        declaration.line,
-                        declaration.column,
-                    )]
-                })?;
         }
         let statements = std::mem::take(&mut self.program.statements);
         match self.execute_statements(&statements) {

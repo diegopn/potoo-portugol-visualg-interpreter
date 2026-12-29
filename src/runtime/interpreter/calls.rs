@@ -24,18 +24,17 @@ impl<'a> Interpreter<'a> {
                 ),
             ));
         }
-        if self.call_depth >= self.options.max_call_depth {
+        if self.call_depth >= self.options.max_call_depth.min(32) {
             return Err(runtime_error(
                 call,
                 &format!(
                     "profundidade máxima de chamadas ({}) excedida",
-                    self.options.max_call_depth
+                    self.options.max_call_depth.min(32)
                 ),
             ));
         }
 
         let mut prepared_parameters = Vec::with_capacity(arguments.len());
-        let mut copied_arrays = Vec::new();
         let mut required_slots = 0_usize;
         for (parameter, argument) in routine.parameters.iter().zip(arguments) {
             let binding = if parameter.by_reference {
@@ -79,8 +78,21 @@ impl<'a> Interpreter<'a> {
                 required_slots = required_slots
                     .checked_add(slots)
                     .ok_or_else(|| runtime_error(call, "limite de variáveis excedido"))?;
-                copied_arrays.push(prepared_parameters.len());
-                (source, slots)
+                self.environment.check_additional_slots(
+                    required_slots,
+                    self.options.max_variable_slots,
+                    call.line,
+                    call.column,
+                )?;
+                let value = source.value.borrow().clone();
+                (
+                    Binding {
+                        data_type: source.data_type,
+                        dimensions: source.dimensions.clone(),
+                        value: Rc::new(RefCell::new(deep_copy_value(value))),
+                    },
+                    slots,
+                )
             } else {
                 if let ExpressionKind::Identifier(name) = &argument.kind {
                     if let Ok(source) = self.environment.lookup(name, argument) {
@@ -124,11 +136,6 @@ impl<'a> Interpreter<'a> {
             call.line,
             call.column,
         )?;
-        for index in copied_arrays {
-            let value = prepared_parameters[index].1.0.value.borrow().clone();
-            prepared_parameters[index].1.0.value = Rc::new(RefCell::new(deep_copy_value(value)));
-        }
-
         self.environment.push_scope();
         self.call_depth += 1;
         let caller_loop_depth = self.loop_depth;

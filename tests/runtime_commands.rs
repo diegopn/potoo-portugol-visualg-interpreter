@@ -72,7 +72,7 @@ impl RuntimeIo for TestIo {
         }
     }
 
-    fn clear_output(&mut self) {
+    fn clear_screen(&mut self) {
         self.clear_count += 1;
     }
 
@@ -573,4 +573,58 @@ fn enforces_total_timer_and_data_file_limits_and_reports_host_errors() {
     .expect_err("execution callback errors should be located diagnostics");
     assert_eq!(error[0].kind, DiagnosticKind::Runtime);
     assert!(error[0].message.contains("event failed"));
+}
+
+#[test]
+fn input_cancellation_does_not_create_or_write_a_file() {
+    struct CancellingIo {
+        stopped: bool,
+        reads: usize,
+        creates: usize,
+        writes: usize,
+        cancel_on_file_read: bool,
+        input_error: bool,
+    }
+    impl RuntimeIo for CancellingIo {
+        fn write(&mut self, _: &str) {}
+        fn read_line(&mut self, _: &InputPrompt) -> Result<String, String> {
+            self.reads += 1;
+            self.stopped = true;
+            if self.input_error {
+                Err("cancelado".into())
+            } else {
+                Ok("7".into())
+            }
+        }
+        fn should_stop(&mut self) -> bool {
+            self.stopped
+        }
+        fn read_data_file(&mut self, _: &str) -> Result<Option<Vec<String>>, String> {
+            self.stopped = self.cancel_on_file_read;
+            Ok(None)
+        }
+        fn create_data_file(&mut self, _: &str) -> Result<(), String> {
+            self.creates += 1;
+            Ok(())
+        }
+        fn append_data_file_line(&mut self, _: &str, _: &str) -> Result<(), String> {
+            self.writes += 1;
+            Ok(())
+        }
+    }
+    for cancel_on_file_read in [false, true] {
+        for input_error in [false, true] {
+            let mut io = CancellingIo {
+                stopped: false,
+                reads: 0,
+                creates: 0,
+                writes: 0,
+                cancel_on_file_read,
+                input_error,
+            };
+            execute("algoritmo \"x\"\narquivo \"dados.txt\"\nvar\nx,y: inteiro\ninicio\nleia(x,y)\nfimalgoritmo", &mut io).unwrap();
+            assert_eq!(io.reads, usize::from(!cancel_on_file_read));
+            assert_eq!((io.creates, io.writes), (0, 0));
+        }
+    }
 }

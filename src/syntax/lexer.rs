@@ -4,6 +4,7 @@ use crate::{Diagnostic, DiagnosticKind};
 pub(crate) enum TokenKind {
     Identifier(String),
     Integer(i64),
+    IntegerMinMagnitude,
     Real(f64),
     String(String),
     Symbol(char),
@@ -185,6 +186,7 @@ impl<'a> Scanner<'a> {
         } else {
             match raw.parse::<i64>() {
                 Ok(value) => TokenKind::Integer(value),
+                Err(_) if raw == "9223372036854775808" => TokenKind::IntegerMinMagnitude,
                 Err(_) => {
                     return Err(vec![Diagnostic::new(
                         DiagnosticKind::Lexical,

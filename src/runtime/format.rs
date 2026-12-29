@@ -39,10 +39,11 @@ pub(crate) fn format_value(
         Value::Text(text) => apply_width(text.clone(), width),
         Value::Array(_) | Value::Void => value.to_text(),
     };
-    let prefix = if matches!(
-        value,
-        Value::Integer(_) | Value::Real(_) | Value::Logical(_)
-    ) {
+    let prefix = if width.is_none()
+        && matches!(
+            value,
+            Value::Integer(_) | Value::Real(_) | Value::Logical(_)
+        ) {
         " "
     } else {
         ""
