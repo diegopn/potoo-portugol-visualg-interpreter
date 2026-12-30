@@ -57,11 +57,7 @@ pub struct EditorLineAnalysis {
 }
 
 /// Inspects a line of an already parsed program, including nested statements.
-pub fn editor_line(
-    program: &Program,
-    source: &str,
-    line: usize,
-) -> Option<EditorLineAnalysis> {
+pub fn editor_line(program: &Program, source: &str, line: usize) -> Option<EditorLineAnalysis> {
     if source.lines().nth(line.saturating_sub(1)).is_some_and(|row| row.trim_start().to_lowercase().starts_with("algoritmo"))
         && let Some(token) = crate::syntax::lexer::lex_for_editor(source).iter().find(|token| {
             token.line == line && matches!(&token.kind, crate::syntax::lexer::TokenKind::Identifier(word) if word == "algoritmo")
@@ -226,11 +222,7 @@ fn analyze_statements(
                     StatementKind::Read(_) => Some(EditorCall {
                         receiver: None,
                         member: "leia".to_owned(),
-                        arguments: crate::call_arguments(
-                            source,
-                            line,
-                            statement.column,
-                        ),
+                        arguments: crate::call_arguments(source, line, statement.column),
                         library: None,
                     }),
                     _ => None,
@@ -262,21 +254,14 @@ fn analyze_statements(
     None
 }
 
-fn source_call(
-    source: &str,
-    expression: &Expression,
-) -> Option<EditorCall> {
+fn source_call(source: &str, expression: &Expression) -> Option<EditorCall> {
     let ExpressionKind::Call { name, .. } = &expression.kind else {
         return None;
     };
     Some(EditorCall {
         receiver: None,
         member: name.clone(),
-        arguments: crate::call_arguments(
-            source,
-            expression.line,
-            expression.column,
-        ),
+        arguments: crate::call_arguments(source, expression.line, expression.column),
         library: None,
     })
 }

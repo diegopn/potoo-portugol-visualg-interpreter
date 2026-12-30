@@ -71,8 +71,9 @@ pub fn constant_index_violations(source: &str) -> Vec<ConstantIndexViolation> {
         .unwrap_or_default()
         .into_iter()
         .filter_map(|token| match token.kind {
-            crate::syntax::lexer::TokenKind::Identifier(_) =>
-                source.get(token.range).map(|name| ((token.line, token.column), name)),
+            crate::syntax::lexer::TokenKind::Identifier(_) => source
+                .get(token.range)
+                .map(|name| ((token.line, token.column), name)),
             _ => None,
         })
         .collect();

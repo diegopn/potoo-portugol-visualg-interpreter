@@ -20,7 +20,10 @@ fimalgoritmo"#;
     assert!(function.parameters[0].by_reference);
     assert_eq!(function.parameters[0].dimensions[0].lower_bound, Some(-2));
     assert_eq!(function.parameters[0].dimensions[1].upper_bound, Some(6));
-    assert_eq!(editor_line(&program, source, 4).unwrap().variables[0].name, "local");
+    assert_eq!(
+        editor_line(&program, source, 4).unwrap().variables[0].name,
+        "local"
+    );
     let returned = editor_line(&program, source, 7).unwrap();
     assert_eq!(returned.construct, C::Return);
     assert_eq!(returned.return_type.as_deref(), Some("inteiro"));

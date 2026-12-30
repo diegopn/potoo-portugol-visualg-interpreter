@@ -5,7 +5,9 @@ pub use constant_indices::{ConstantIndexViolation, constant_index_violations};
 mod constant_conditions;
 pub use constant_conditions::{ConstantCondition, constant_conditions};
 mod editor_line;
-pub use editor_line::{EditorCall, EditorConstruct, EditorDimension, EditorLineAnalysis, EditorSymbol, editor_line};
+pub use editor_line::{
+    EditorCall, EditorConstruct, EditorDimension, EditorLineAnalysis, EditorSymbol, editor_line,
+};
 mod editor_tokens;
 pub use editor_tokens::{EditorToken, EditorTokenKind, editor_tokens};
 mod editor_expression;
