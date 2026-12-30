@@ -19,24 +19,13 @@ impl Parser {
 
     fn parse_statement(&mut self, depth: usize) -> Result<Statement, Vec<Diagnostic>> {
         let token = self.current().clone();
-        if self.match_keyword("escreva") {
+        if let TokenKind::Identifier(name) = &token.kind
+            && let Some(newline) = editor_output_line_break(name)
+        {
+            self.advance();
             let values = self.parse_formatted_list()?;
             return Ok(Statement {
-                kind: StatementKind::Write {
-                    newline: false,
-                    values,
-                },
-                line: token.line,
-                column: token.column,
-            });
-        }
-        if self.match_keyword("escreval") {
-            let values = self.parse_formatted_list()?;
-            return Ok(Statement {
-                kind: StatementKind::Write {
-                    newline: true,
-                    values,
-                },
+                kind: StatementKind::Write { newline, values },
                 line: token.line,
                 column: token.column,
             });
@@ -196,7 +185,7 @@ impl Parser {
         } else {
             Vec::new()
         };
-        self.expect_keyword("fimse")?;
+        self.expect_debug_keyword("fimse")?;
         Ok(Statement {
             kind: StatementKind::If {
                 condition,

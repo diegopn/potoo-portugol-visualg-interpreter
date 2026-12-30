@@ -90,7 +90,34 @@ impl<'a> Interpreter<'a> {
                 Ok(Flow::Return(value, statement.line, statement.column))
             }
             StatementKind::Expression(expression) => {
-                self.evaluate(expression)?;
+                match &expression.kind {
+                    ExpressionKind::Assign { .. } => {
+                        self.evaluate(expression)?;
+                    }
+                    ExpressionKind::Call { name, arguments }
+                        if self
+                            .routines
+                            .get(name)
+                            .is_some_and(|routine| routine.kind == RoutineKind::Procedure) =>
+                    {
+                        self.call_routine(name, arguments, expression)?;
+                    }
+                    ExpressionKind::Identifier(name)
+                        if self.environment.lookup(name, expression).is_err()
+                            && self.routines.get(name).is_some_and(|routine| {
+                                routine.kind == RoutineKind::Procedure
+                                    && routine.parameters.is_empty()
+                            }) =>
+                    {
+                        self.call_routine(name, &[], expression)?;
+                    }
+                    _ => {
+                        return Err(runtime_error(
+                            expression,
+                            "esperada atribuição com '<-' ou chamada de procedimento",
+                        ));
+                    }
+                }
                 if self.stopped {
                     Ok(Flow::Stop)
                 } else {
@@ -372,6 +399,10 @@ impl<'a> Interpreter<'a> {
                 .map_err(|message| {
                     runtime_error(statement, &format!("falha durante 'timer': {message}"))
                 })?;
+            if self.stop_polling && self.io.should_stop() {
+                self.stopped = true;
+                return Ok(true);
+            }
         }
         let pause_reason = match &statement.kind {
             StatementKind::Pause => Some(PauseReason::Pause),

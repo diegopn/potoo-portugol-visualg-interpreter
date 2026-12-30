@@ -146,7 +146,7 @@ fimalgoritmo
 
     execute(source, &mut io).expect("all four scalar values should parse");
 
-    assert_eq!(io.output, "   12|   2.50|Maria| VERDADEIRO");
+    assert_eq!(io.output, "  12|  2.50|Maria| VERDADEIRO");
     assert_eq!(
         io.prompts,
         [
@@ -263,4 +263,76 @@ fn rejects_integer_only_operators_on_real_values() {
 
     assert_eq!(diagnostics[0].kind, DiagnosticKind::Runtime);
     assert!(diagnostics[0].message.contains("inteiro"));
+}
+
+#[test]
+fn limits_flat_expressions_and_predefined_text_results() {
+    let source = format!(
+        "algoritmo \"limite\"\ninicio\nescreva({})\nfimalgoritmo",
+        vec!["1"; 100_000].join("+")
+    );
+    assert!(execute(&source, &mut TestIo::default()).is_err());
+    let options = ExecutionOptions {
+        max_string_bytes: 1,
+        ..ExecutionOptions::default()
+    };
+    let source =
+        "algoritmo \"limite\"\ninicio\nse Compr(Numpcarac(123)) = 3 entao\nfimse\nfimalgoritmo";
+    assert!(execute_with_options(source, &mut TestIo::default(), options).is_err());
+}
+
+#[test]
+fn invalid_algorithm_and_file_names_point_at_the_invalid_token() {
+    let error = execute(
+        "algoritmo 123\ninicio\nfimalgoritmo",
+        &mut TestIo::default(),
+    )
+    .unwrap_err();
+    assert_eq!((error[0].line, error[0].column), (1, 11));
+    let error = execute(
+        "algoritmo \"x\"\narquivo 123\ninicio\nfimalgoritmo",
+        &mut TestIo::default(),
+    )
+    .unwrap_err();
+    assert_eq!((error[0].line, error[0].column), (2, 9));
+}
+
+#[test]
+fn array_input_prompts_include_evaluated_indices() {
+    let mut io = TestIo::with_inputs(["7", "8"]);
+    let source =
+        "algoritmo \"x\"\nvar\nv: vetor[1..2] de inteiro\ninicio\nleia(v[1],v[2])\nfimalgoritmo";
+    execute(source, &mut io).unwrap();
+    assert_eq!(
+        io.prompts
+            .iter()
+            .map(|prompt| prompt.variable_name.as_str())
+            .collect::<Vec<_>>(),
+        ["v[1]", "v[2]"]
+    );
+}
+
+#[test]
+fn accepts_only_the_signed_minimum_integer_literal() {
+    let mut io = TestIo::default();
+    execute(
+        "algoritmo \"x\"\ninicio\nescreval(-9223372036854775808)\nfimalgoritmo",
+        &mut io,
+    )
+    .unwrap();
+    assert!(io.output.contains("-9223372036854775808"));
+    assert!(
+        execute(
+            "algoritmo \"x\"\ninicio\nescreva(9223372036854775808)\nfimalgoritmo",
+            &mut TestIo::default()
+        )
+        .is_err()
+    );
+    assert!(
+        execute(
+            "algoritmo \"x\"\ninicio\nescreva(-9223372036854775809)\nfimalgoritmo",
+            &mut TestIo::default()
+        )
+        .is_err()
+    );
 }

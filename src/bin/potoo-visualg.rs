@@ -6,11 +6,22 @@ use std::{
 
 use potoo_visualg_interpreter::RuntimeIo;
 
-struct ConsoleIo<W: Write>(BufWriter<W>);
+struct ConsoleIo<W: Write>(BufWriter<W>, Option<io::Error>);
+
+impl<W: Write> ConsoleIo<W> {
+    fn flush_output(&mut self) -> io::Result<()> {
+        if let Some(error) = self.1.take() {
+            return Err(error);
+        }
+        self.0.flush()
+    }
+}
 
 impl<W: Write> RuntimeIo for ConsoleIo<W> {
     fn write(&mut self, text: &str) {
-        let _ = self.0.write_all(text.as_bytes());
+        if self.1.is_none() {
+            self.1 = self.0.write_all(text.as_bytes()).err();
+        }
     }
 
     fn stop_polling_enabled(&self) -> bool {
@@ -21,7 +32,7 @@ impl<W: Write> RuntimeIo for ConsoleIo<W> {
         &mut self,
         prompt: &potoo_visualg_interpreter::InputPrompt,
     ) -> Result<String, String> {
-        self.0.flush().map_err(|error| error.to_string())?;
+        self.flush_output().map_err(|error| error.to_string())?;
         eprint!("{}: ", prompt.variable_name);
         read_console_line()
     }
@@ -70,9 +81,9 @@ fn main() -> ExitCode {
     };
 
     let stdout = io::stdout();
-    let mut console = ConsoleIo(BufWriter::new(stdout.lock()));
+    let mut console = ConsoleIo(BufWriter::new(stdout.lock()), None);
     let execution = potoo_visualg_interpreter::execute(&source, &mut console);
-    if let Err(error) = console.0.flush() {
+    if let Err(error) = console.flush_output() {
         eprintln!("cannot flush standard output: {error}");
         return ExitCode::FAILURE;
     }

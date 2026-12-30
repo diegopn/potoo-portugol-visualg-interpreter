@@ -72,7 +72,7 @@ impl RuntimeIo for TestIo {
         }
     }
 
-    fn clear_output(&mut self) {
+    fn clear_screen(&mut self) {
         self.clear_count += 1;
     }
 
@@ -298,6 +298,89 @@ fn debugger_reports_each_loop_header_before_the_next_iteration() {
 }
 
 #[test]
+fn stepping_enters_a_routine_and_continue_resumes_without_extra_pauses() {
+    let source = r#"algoritmo "rotina"
+var
+  resultado: inteiro
+procedimento incrementar(var valor: inteiro)
+inicio
+  valor <- valor + 1
+  valor <- valor + 1
+fimprocedimento
+inicio
+  resultado <- 1
+  pausa
+  incrementar(resultado)
+  escreva(resultado)
+fimalgoritmo
+"#;
+    let mut io = TestIo {
+        actions: [
+            ControlAction::Step,
+            ControlAction::Step,
+            ControlAction::Continue,
+        ]
+        .into(),
+        ..TestIo::default()
+    };
+    execute(source, &mut io).expect("stepping into a procedure should preserve references");
+    assert_eq!(io.output, " 3");
+    assert_eq!(
+        io.events
+            .iter()
+            .map(|event| (
+                event.location.line,
+                event.location.column,
+                event.pause_reason
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (11, 3, Some(PauseReason::Pause)),
+            (12, 3, Some(PauseReason::Step)),
+            (6, 3, Some(PauseReason::Step))
+        ]
+    );
+}
+
+#[test]
+fn stopping_inside_a_function_does_not_write_the_pending_expression() {
+    let source = r#"algoritmo "funcao"
+funcao dobro(valor: inteiro): inteiro
+inicio
+  retorne valor * 2
+fimfuncao
+inicio
+  pausa
+  escreva(dobro(4))
+fimalgoritmo
+"#;
+    let mut io = TestIo {
+        actions: [
+            ControlAction::Step,
+            ControlAction::Step,
+            ControlAction::Stop,
+        ]
+        .into(),
+        ..TestIo::default()
+    };
+    execute(source, &mut io).expect("stopping inside a function should end execution cleanly");
+    assert!(io.output.is_empty());
+    assert_eq!(
+        io.events
+            .iter()
+            .map(|event| (event.location.line, event.pause_reason))
+            .collect::<Vec<_>>(),
+        [
+            (7, Some(PauseReason::Pause)),
+            (8, Some(PauseReason::Step)),
+            (4, Some(PauseReason::Step))
+        ]
+    );
+    assert_eq!(io.events[2].variables[0].name, "valor");
+    assert_eq!(io.events[2].variables[0].value, "4");
+}
+
+#[test]
 fn stop_is_polled_inside_cpu_loops_without_debugging() {
     let source = "algoritmo \"parar\"\ninicio\nenquanto verdadeiro faca\n  escreva(\"\")\nfimenquanto\nfimalgoritmo\n";
     let mut options = ExecutionOptions::default();
@@ -309,6 +392,62 @@ fn stop_is_polled_inside_cpu_loops_without_debugging() {
 
     execute_with_options(source, &mut io, options)
         .expect("a host stop request should end a non-debugging loop cleanly");
+}
+
+#[test]
+fn stop_requested_during_wait_prevents_the_pending_statement() {
+    #[derive(Default)]
+    struct WaitingIo {
+        stopped: bool,
+        output: String,
+        lines: Vec<usize>,
+        events: Vec<ExecutionEvent>,
+    }
+
+    impl RuntimeIo for WaitingIo {
+        fn write(&mut self, text: &str) {
+            self.output.push_str(text);
+        }
+
+        fn read_line(&mut self, _prompt: &InputPrompt) -> Result<String, String> {
+            Err("unexpected input".into())
+        }
+
+        fn wait(&mut self, _duration: Duration) -> Result<(), String> {
+            self.stopped = true;
+            Ok(())
+        }
+
+        fn should_stop(&mut self) -> bool {
+            self.stopped
+        }
+
+        fn on_line_changed(&mut self, line: usize) {
+            self.lines.push(line);
+        }
+
+        fn is_debugging(&self) -> bool {
+            true
+        }
+
+        fn on_execution_event(&mut self, event: &ExecutionEvent) -> Result<ControlAction, String> {
+            self.events.push(event.clone());
+            Ok(ControlAction::Continue)
+        }
+    }
+
+    let source = "algoritmo \"espera\"\ninicio\ntimer on\nescreva(1)\nfimalgoritmo\n";
+    let mut io = WaitingIo::default();
+    execute(source, &mut io).expect("stopping during a wait should end execution cleanly");
+    assert_eq!(io.lines, [4]);
+    assert_eq!(
+        io.events
+            .iter()
+            .map(|event| event.location.line)
+            .collect::<Vec<_>>(),
+        [3]
+    );
+    assert!(io.output.is_empty());
 }
 
 #[test]
@@ -434,4 +573,58 @@ fn enforces_total_timer_and_data_file_limits_and_reports_host_errors() {
     .expect_err("execution callback errors should be located diagnostics");
     assert_eq!(error[0].kind, DiagnosticKind::Runtime);
     assert!(error[0].message.contains("event failed"));
+}
+
+#[test]
+fn input_cancellation_does_not_create_or_write_a_file() {
+    struct CancellingIo {
+        stopped: bool,
+        reads: usize,
+        creates: usize,
+        writes: usize,
+        cancel_on_file_read: bool,
+        input_error: bool,
+    }
+    impl RuntimeIo for CancellingIo {
+        fn write(&mut self, _: &str) {}
+        fn read_line(&mut self, _: &InputPrompt) -> Result<String, String> {
+            self.reads += 1;
+            self.stopped = true;
+            if self.input_error {
+                Err("cancelado".into())
+            } else {
+                Ok("7".into())
+            }
+        }
+        fn should_stop(&mut self) -> bool {
+            self.stopped
+        }
+        fn read_data_file(&mut self, _: &str) -> Result<Option<Vec<String>>, String> {
+            self.stopped = self.cancel_on_file_read;
+            Ok(None)
+        }
+        fn create_data_file(&mut self, _: &str) -> Result<(), String> {
+            self.creates += 1;
+            Ok(())
+        }
+        fn append_data_file_line(&mut self, _: &str, _: &str) -> Result<(), String> {
+            self.writes += 1;
+            Ok(())
+        }
+    }
+    for cancel_on_file_read in [false, true] {
+        for input_error in [false, true] {
+            let mut io = CancellingIo {
+                stopped: false,
+                reads: 0,
+                creates: 0,
+                writes: 0,
+                cancel_on_file_read,
+                input_error,
+            };
+            execute("algoritmo \"x\"\narquivo \"dados.txt\"\nvar\nx,y: inteiro\ninicio\nleia(x,y)\nfimalgoritmo", &mut io).unwrap();
+            assert_eq!(io.reads, usize::from(!cancel_on_file_read));
+            assert_eq!((io.creates, io.writes), (0, 0));
+        }
+    }
 }

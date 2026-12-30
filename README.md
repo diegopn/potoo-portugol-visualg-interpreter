@@ -162,11 +162,11 @@ cargo install --git https://github.com/diegopn/potoo-portugol-visualg-interprete
 
 ## Use as a Rust library
 
-Add the crate as a dependency:
+For the development version, add the crate at this revision as a dependency:
 
 ~~~toml
 [dependencies]
-potoo-visualg-interpreter = { git = "https://github.com/diegopn/potoo-portugol-visualg-interpreter.git", rev = "515d415298a4ce336338584177b7905d263dfe76" }
+potoo-visualg-interpreter = { git = "https://github.com/diegopn/potoo-portugol-visualg-interpreter.git", rev = "4f033e227f9e010bbde24856f3cd187c16e1ce2a" }
 ~~~
 
 Implement RuntimeIo to provide input and output, then call execute:

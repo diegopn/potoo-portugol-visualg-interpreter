@@ -112,8 +112,13 @@ impl Parser {
             false
         };
         let token = self.current().clone();
-        let TokenKind::Integer(value) = token.kind else {
-            return self.error_current("esperado um limite inteiro constante para o vetor");
+        let value = match token.kind {
+            TokenKind::Integer(value) => value,
+            TokenKind::IntegerMinMagnitude if negative => {
+                self.advance();
+                return Ok((i64::MIN, token));
+            }
+            _ => return self.error_current("esperado um limite inteiro constante para o vetor"),
         };
         self.advance();
         let value = if negative {

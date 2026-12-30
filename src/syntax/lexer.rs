@@ -1,9 +1,11 @@
 use crate::{Diagnostic, DiagnosticKind};
+use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TokenKind {
     Identifier(String),
     Integer(i64),
+    IntegerMinMagnitude,
     Real(f64),
     String(String),
     Symbol(char),
@@ -17,6 +19,7 @@ pub(crate) struct Token {
     pub(crate) kind: TokenKind,
     pub(crate) line: usize,
     pub(crate) column: usize,
+    pub(crate) range: Range<usize>,
 }
 
 struct Scanner<'a> {
@@ -24,7 +27,9 @@ struct Scanner<'a> {
     index: usize,
     line: usize,
     column: usize,
+    token_start: usize,
     tokens: Vec<Token>,
+    regions: Option<crate::editor::EditorRegions<'a>>,
 }
 
 impl<'a> Scanner<'a> {
@@ -34,18 +39,36 @@ impl<'a> Scanner<'a> {
             index: 0,
             line: 1,
             column: 1,
+            token_start: 0,
             tokens: Vec::new(),
+            regions: None,
         }
     }
 
-    fn scan(mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
+    fn cancelled(&self) -> bool {
+        self.regions
+            .as_ref()
+            .is_some_and(|regions| regions.cancelled())
+    }
+
+    fn record_region(&mut self, start: usize, literal: bool, closed: bool) {
+        if let Some(regions) = &mut self.regions {
+            regions.record(start, self.index, literal, closed);
+        }
+    }
+
+    fn scan(&mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
         while let Some(character) = self.current() {
+            if self.cancelled() {
+                return Err(Vec::new());
+            }
             if matches!(character, ' ' | '\t' | '\u{000c}') {
                 self.skip_horizontal_whitespace();
                 continue;
             }
             let line = self.line;
             let column = self.column;
+            self.token_start = self.index;
             match character {
                 '\n' => {
                     self.advance();
@@ -58,11 +81,20 @@ impl<'a> Scanner<'a> {
                     self.advance();
                     self.push(TokenKind::Newline, line, column);
                 }
-                '/' if self.peek(1) == Some('/') => self.skip_comment(),
-                '"' => self.scan_string(line, column)?,
+                '/' if self.peek(1) == Some('/') => {
+                    let start = self.index;
+                    self.skip_comment();
+                    self.record_region(start, false, false);
+                }
+                '"' => {
+                    let start = self.index;
+                    let result = self.scan_string(line, column);
+                    self.record_region(start, true, result.is_ok());
+                    result?;
+                }
                 character if is_identifier_start(character) => {
                     self.scan_identifier(line, column);
-                    if self.tokens.last().is_some_and(|token| {
+                    if self.regions.is_none() && self.tokens.last().is_some_and(|token| {
                         matches!(&token.kind, TokenKind::Identifier(name) if name == "fimalgoritmo")
                     }) {
                         break;
@@ -102,14 +134,15 @@ impl<'a> Scanner<'a> {
                 }
             }
         }
+        self.token_start = self.index;
         self.push(TokenKind::Eof, self.line, self.column);
-        Ok(self.tokens)
+        Ok(std::mem::take(&mut self.tokens))
     }
 
     fn scan_identifier(&mut self, line: usize, column: usize) {
         let start = self.index;
         self.advance();
-        while self.current().is_some_and(is_identifier_continue) {
+        while self.current().is_some_and(is_identifier_continue) && !self.cancelled() {
             self.advance();
         }
         let identifier = self.source[start..self.index].to_lowercase();
@@ -185,6 +218,7 @@ impl<'a> Scanner<'a> {
         } else {
             match raw.parse::<i64>() {
                 Ok(value) => TokenKind::Integer(value),
+                Err(_) if raw == "9223372036854775808" => TokenKind::IntegerMinMagnitude,
                 Err(_) => {
                     return Err(vec![Diagnostic::new(
                         DiagnosticKind::Lexical,
@@ -204,6 +238,9 @@ impl<'a> Scanner<'a> {
         let mut value = String::new();
         let mut closed = false;
         while let Some(character) = self.current() {
+            if self.cancelled() {
+                return Err(Vec::new());
+            }
             match character {
                 '"' if self.peek(1) == Some('"') => {
                     self.advance();
@@ -263,9 +300,10 @@ impl<'a> Scanner<'a> {
     fn skip_comment(&mut self) {
         self.advance();
         self.advance();
-        while self
-            .current()
-            .is_some_and(|character| character != '\n' && character != '\r')
+        while !self.cancelled()
+            && self
+                .current()
+                .is_some_and(|character| character != '\n' && character != '\r')
         {
             self.advance();
         }
@@ -304,7 +342,12 @@ impl<'a> Scanner<'a> {
     }
 
     fn push(&mut self, kind: TokenKind, line: usize, column: usize) {
-        self.tokens.push(Token { kind, line, column });
+        self.tokens.push(Token {
+            kind,
+            line,
+            column,
+            range: self.token_start..self.index,
+        });
     }
 }
 
@@ -314,6 +357,64 @@ fn is_identifier_start(character: char) -> bool {
 
 fn is_identifier_continue(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
+}
+
+pub(crate) fn lex_for_highlight(source: &str, cancelled: &dyn Fn() -> bool) -> Option<Vec<Token>> {
+    let mut scanner = Scanner::new(source);
+    scanner.regions = Some(crate::editor::EditorRegions::new(cancelled));
+    loop {
+        if scanner.cancelled() {
+            return None;
+        }
+        match scanner.scan() {
+            Ok(tokens) => return (!cancelled()).then_some(tokens),
+            Err(_) if scanner.cancelled() => return None,
+            Err(_) => {
+                if scanner.index == scanner.token_start {
+                    scanner.advance();
+                }
+                let character = source[scanner.token_start..].chars().next().unwrap_or('\0');
+                scanner.push(TokenKind::Symbol(character), scanner.line, scanner.column);
+            }
+        }
+    }
+}
+
+/// Retains invalid tokens for editor range selection without changing strict lexing.
+pub(crate) fn lex_for_editor(source: &str) -> Vec<Token> {
+    let mut scanner = Scanner::new(source);
+    scanner.regions = Some(crate::editor::EditorRegions::new(&|| false));
+    loop {
+        match scanner.scan() {
+            Ok(tokens) => return tokens,
+            Err(_) => {
+                if scanner.index == scanner.token_start {
+                    scanner.advance();
+                }
+                let character = source[scanner.token_start..].chars().next().unwrap_or('\0');
+                scanner.push(TokenKind::Symbol(character), scanner.line, scanner.column);
+            }
+        }
+    }
+}
+
+pub(crate) fn editor_regions(
+    source: &str,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<Vec<crate::SourceRegion>> {
+    let mut scanner = Scanner::new(source);
+    scanner.regions = Some(crate::editor::EditorRegions::new(cancelled));
+    while scanner.current().is_some() && !scanner.cancelled() {
+        let before = scanner.index;
+        if scanner.scan().is_ok() {
+            break;
+        }
+        if scanner.index == before && scanner.current().is_some() {
+            scanner.advance();
+        }
+        scanner.tokens.clear();
+    }
+    scanner.regions?.finish(source)
 }
 
 pub(crate) fn scan(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {

@@ -57,14 +57,40 @@ impl<'a> Interpreter<'a> {
     }
 
     pub(super) fn read_into(&mut self, target: &Expression) -> Result<(), Diagnostic> {
-        let (cell, data_type) = self.locate_cell(target)?;
+        let (cell, data_type, variable_name) = match &target.kind {
+            ExpressionKind::Index { name, indexes } => {
+                let binding = self.environment.lookup(name, target)?;
+                let values = indexes
+                    .iter()
+                    .map(|index| self.evaluate_integer(index))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if self.stopped {
+                    return Ok(());
+                }
+                let cell = self
+                    .environment
+                    .index_cell(name, &values, target, indexes)?;
+                let indices = values
+                    .iter()
+                    .map(i64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                (cell, binding.data_type, format!("{name}[{indices}]"))
+            }
+            ExpressionKind::Identifier(name) => {
+                let (cell, data_type) = self.locate_cell(target)?;
+                (cell, data_type, name.clone())
+            }
+            _ => {
+                return Err(runtime_error(
+                    target,
+                    "esperada uma variável para receber o valor",
+                ));
+            }
+        };
         if self.stopped {
             return Ok(());
         }
-        let variable_name = match &target.kind {
-            ExpressionKind::Identifier(name) | ExpressionKind::Index { name, .. } => name.clone(),
-            _ => "valor".to_owned(),
-        };
         let prompt = InputPrompt {
             variable_name: variable_name.clone(),
             data_type: public_data_type(data_type),
@@ -83,7 +109,12 @@ impl<'a> Interpreter<'a> {
                 Some(input),
             )
         } else {
-            let input = self.io.read_line(&prompt).map_err(|message| {
+            let input = self.io.read_line(&prompt);
+            if self.stop_polling && self.io.should_stop() {
+                self.stopped = true;
+                return Ok(());
+            }
+            let input = input.map_err(|message| {
                 runtime_error(
                     target,
                     &format!("não foi possível ler a entrada: {message}"),
@@ -112,6 +143,19 @@ impl<'a> Interpreter<'a> {
                 ));
             }
             let path = self.data_path.as_deref().unwrap_or_default();
+            if !self.record_file_created {
+                self.io.create_data_file(path).map_err(|message| {
+                    runtime_error(
+                        target,
+                        &format!("não foi possível criar o arquivo de dados: {message}"),
+                    )
+                })?;
+                self.record_file_created = true;
+            }
+            if self.stop_polling && self.io.should_stop() {
+                self.stopped = true;
+                return Ok(());
+            }
             self.io
                 .append_data_file_line(path, &input)
                 .map_err(|message| {
@@ -161,7 +205,9 @@ fn random_input(
                     "a faixa de aleatorio não contém um valor inteiro",
                 ));
             }
-            Ok(Value::Integer(random_integer(lower, upper)))
+            Ok(Value::Integer(crate::builtins::random_integer(
+                lower, upper,
+            )))
         }
         Type::Real => {
             let minimum = minimum.as_real();
@@ -196,23 +242,6 @@ fn integer_bound(value: NumericConstant, lower: bool) -> Option<i64> {
             }
         }
     }
-}
-
-fn random_integer(minimum: i64, maximum: i64) -> i64 {
-    let width = (i128::from(maximum) - i128::from(minimum) + 1) as u128;
-    let offset = if width == (1_u128 << 64) {
-        u128::from(crate::builtins::random_u64())
-    } else {
-        let bound = width as u64;
-        let threshold = bound.wrapping_neg() % bound;
-        loop {
-            let sample = crate::builtins::random_u64();
-            if sample >= threshold {
-                break u128::from(sample % bound);
-            }
-        }
-    };
-    (i128::from(minimum) + offset as i128) as i64
 }
 
 fn parse_input(input: &str, data_type: Type) -> Result<Value, String> {
