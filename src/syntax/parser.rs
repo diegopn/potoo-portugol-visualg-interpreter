@@ -13,12 +13,27 @@ use crate::ast::{
 use crate::lexer::{Token, TokenKind, scan};
 use crate::{Diagnostic, DiagnosticKind};
 
+pub(crate) const WRITE_NAME: &str = "escreva";
+pub(crate) const WRITELN_NAME: &str = "escreval";
+
+/// Whether this output command appends a line break.
+pub fn editor_output_line_break(name: &str) -> Option<bool> {
+    if name.eq_ignore_ascii_case(WRITE_NAME) {
+        Some(false)
+    } else if name.eq_ignore_ascii_case(WRITELN_NAME) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
 pub(crate) struct Parser {
     tokens: Vec<Token>,
     index: usize,
     pub(super) max_depth: usize,
     expression_nesting: usize,
     expression_operations: usize,
+    debug_closers: Option<Vec<&'static str>>,
 }
 
 impl Parser {
@@ -29,6 +44,7 @@ impl Parser {
             max_depth,
             expression_nesting: 0,
             expression_operations: 0,
+            debug_closers: None,
         }
     }
 
@@ -95,7 +111,7 @@ impl Parser {
         self.expect_keyword("inicio")?;
         self.finish_line()?;
         let statements = self.parse_statements_until(&["fimalgoritmo"], 0)?;
-        self.expect_keyword("fimalgoritmo")?;
+        self.expect_debug_keyword("fimalgoritmo")?;
 
         Ok(Program {
             globals,
@@ -123,6 +139,16 @@ impl Parser {
         }
         self.advance();
         Ok((name.clone(), token))
+    }
+
+    fn expect_debug_keyword(&mut self, keyword: &'static str) -> Result<Token, Vec<Diagnostic>> {
+        if self.at_eof()
+            && let Some(closers) = &mut self.debug_closers
+        {
+            closers.push(keyword);
+            return Ok(self.current().clone());
+        }
+        self.expect_keyword(keyword)
     }
 
     fn expect_keyword(&mut self, keyword: &str) -> Result<Token, Vec<Diagnostic>> {
@@ -242,65 +268,81 @@ impl Parser {
     }
 }
 
+/// Reserved words recognized by the parser.
+pub const LANGUAGE_KEYWORDS: &[&str] = &[
+    "algoritmo",
+    "var",
+    "arquivo",
+    "inicio",
+    "fimalgoritmo",
+    "procedimento",
+    "fimprocedimento",
+    "funcao",
+    "fimfuncao",
+    "se",
+    "entao",
+    "senao",
+    "fimse",
+    "escolha",
+    "caso",
+    "outrocaso",
+    "fimescolha",
+    "enquanto",
+    "faca",
+    "fimenquanto",
+    "repita",
+    "ate",
+    "fimrepita",
+    "para",
+    "passo",
+    "fimpara",
+    "interrompa",
+    "aleatorio",
+    "timer",
+    "pausa",
+    "debug",
+    "eco",
+    "cronometro",
+    "limpatela",
+    WRITE_NAME,
+    WRITELN_NAME,
+    "leia",
+    "inteiro",
+    "real",
+    "caractere",
+    "logico",
+    "vetor",
+    "de",
+    "retorne",
+    "verdadeiro",
+    "falso",
+    "e",
+    "ou",
+    "xou",
+    "nao",
+    "mod",
+];
+
 fn is_reserved_word(name: &str) -> bool {
-    matches!(
-        name,
-        "algoritmo"
-            | "var"
-            | "arquivo"
-            | "inicio"
-            | "fimalgoritmo"
-            | "procedimento"
-            | "fimprocedimento"
-            | "funcao"
-            | "fimfuncao"
-            | "se"
-            | "entao"
-            | "senao"
-            | "fimse"
-            | "escolha"
-            | "caso"
-            | "outrocaso"
-            | "fimescolha"
-            | "enquanto"
-            | "faca"
-            | "fimenquanto"
-            | "repita"
-            | "ate"
-            | "fimrepita"
-            | "para"
-            | "passo"
-            | "fimpara"
-            | "interrompa"
-            | "aleatorio"
-            | "timer"
-            | "pausa"
-            | "debug"
-            | "eco"
-            | "cronometro"
-            | "limpatela"
-            | "escreva"
-            | "escreval"
-            | "leia"
-            | "inteiro"
-            | "real"
-            | "caractere"
-            | "logico"
-            | "vetor"
-            | "de"
-            | "retorne"
-            | "verdadeiro"
-            | "falso"
-            | "e"
-            | "ou"
-            | "xou"
-            | "nao"
-            | "mod"
-    )
+    LANGUAGE_KEYWORDS.contains(&name)
 }
 
 pub(crate) fn parse(source: &str, max_depth: usize) -> Result<Program, Vec<Diagnostic>> {
     Parser::with_max_depth(scan(source)?, max_depth).parse()
+}
+
+pub(crate) fn complete_debug_prefix(source: &str, max_depth: usize) -> Option<String> {
+    let mut parser = Parser::with_max_depth(scan(source).ok()?, max_depth);
+    parser.debug_closers = Some(Vec::new());
+    parser.parse_program().ok()?;
+    let closers = parser.debug_closers?;
+    let completed = if closers.is_empty() {
+        source.to_owned()
+    } else {
+        format!("{source}\n{}", closers.join("\n"))
+    };
+    parse(&completed, max_depth).ok()?;
+    Some(completed)
 }
 
 #[cfg(test)]

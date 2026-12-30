@@ -1,10 +1,29 @@
 #![doc = include_str!("../README.md")]
 
-mod runtime;
-mod syntax;
+mod constant_indices;
+pub use constant_indices::{ConstantIndexViolation, constant_index_violations};
+mod constant_conditions;
+pub use constant_conditions::{ConstantCondition, constant_conditions};
+mod editor_line;
+pub use editor_line::{EditorCall, EditorConstruct, EditorDimension, EditorLineAnalysis, EditorSymbol, editor_line};
+mod editor_tokens;
+pub use editor_tokens::{EditorToken, EditorTokenKind, editor_tokens};
+mod editor_expression;
+pub use editor_expression::{EditorExpression, editor_expression};
+/// Canonical spelling of the assignment operator for source presentation.
+pub const ASSIGNMENT_OPERATOR: &str = "<-";
 
+mod call_arguments;
+mod runtime;
+mod statement_range;
+mod syntax;
+pub use call_arguments::call_arguments;
+pub use statement_range::statement_range;
+
+pub use runtime::builtins::BUILTIN_FUNCTIONS;
 pub(crate) use runtime::{builtins, environment, format, interpreter, value};
 pub use syntax::ast;
+pub use syntax::parser::LANGUAGE_KEYWORDS;
 pub(crate) use syntax::{lexer, parser};
 
 use std::fmt;
@@ -195,6 +214,12 @@ pub fn parse(source: &str) -> Result<ast::Program, Vec<Diagnostic>> {
     parser::parse(source, ExecutionOptions::default().max_parse_depth)
 }
 
+/// Completes only the main block or conditionals at EOF for debugger recovery.
+/// Open loops and routines are rejected. The result is parsed strictly before return.
+pub fn complete_debug_prefix(source: &str) -> Option<String> {
+    parser::complete_debug_prefix(source, ExecutionOptions::default().max_parse_depth)
+}
+
 /// Parses and executes one complete VisuAlg source file.
 pub fn execute(source: &str, io: &mut dyn RuntimeIo) -> Result<(), Vec<Diagnostic>> {
     execute_with_options(source, io, ExecutionOptions::default())
@@ -209,3 +234,18 @@ pub fn execute_with_options(
     let program = parser::parse(source, options.max_parse_depth)?;
     interpreter::Interpreter::new(program, io, options).execute()
 }
+
+mod editor;
+
+pub use editor::{SourceRegion, SourceRegionKind};
+
+/// Returns literal and comment ranges from the native lexer, including
+/// unfinished regions. Returns None when cancelled.
+pub fn editor_regions(source: &str, cancelled: &dyn Fn() -> bool) -> Option<Vec<SourceRegion>> {
+    syntax::lexer::editor_regions(source, cancelled)
+}
+
+mod editor_identifiers;
+pub use editor_identifiers::editor_declared_identifiers;
+
+pub use syntax::parser::editor_output_line_break;

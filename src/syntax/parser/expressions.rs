@@ -60,6 +60,10 @@ impl Parser {
             } else {
                 precedence + 1
             };
+            if matches!(&self.current().kind, TokenKind::Operator(op) if op == "+" || op == "-") {
+                return self
+                    .error_current("use parênteses ao aplicar sinal após um operador binário, por exemplo 3 + (-2)");
+            }
             let right = self.parse_expression(next_minimum, depth + 1)?;
             let location = (left.line, left.column);
             let kind = ExpressionKind::Binary {

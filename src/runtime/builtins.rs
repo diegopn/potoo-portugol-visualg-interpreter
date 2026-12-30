@@ -6,7 +6,8 @@ use crate::ast::Expression;
 use crate::interpreter::runtime_error;
 use crate::value::Value;
 
-const BUILTIN_NAMES: &[&str] = &[
+/// Names of the predefined functions accepted by the runtime.
+pub const BUILTIN_FUNCTIONS: &[&str] = &[
     "abs",
     "arccos",
     "arcsen",
@@ -38,7 +39,7 @@ const BUILTIN_NAMES: &[&str] = &[
 ];
 
 pub(crate) fn contains(name: &str) -> bool {
-    BUILTIN_NAMES.contains(&name)
+    BUILTIN_FUNCTIONS.contains(&name)
 }
 
 pub(crate) fn call(
