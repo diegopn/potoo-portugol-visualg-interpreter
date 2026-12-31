@@ -215,10 +215,10 @@ impl<'a> Interpreter<'a> {
         match &expression.kind {
             ExpressionKind::Identifier(name) => {
                 let binding = self.environment.lookup(name, expression)?;
-                Ok((binding, 0))
+                Ok((binding.clone(), 0))
             }
             ExpressionKind::Index { name, indexes } => {
-                let original = self.environment.lookup(name, expression)?;
+                let original = self.environment.lookup(name, expression)?.clone();
                 let values = indexes
                     .iter()
                     .map(|index| self.evaluate_integer(index))

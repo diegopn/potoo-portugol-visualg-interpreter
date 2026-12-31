@@ -3,7 +3,7 @@ use crate::value::Value;
 use crate::{Diagnostic, DiagnosticKind};
 
 pub(crate) fn format_value(
-    value: &Value,
+    value: Value,
     width: Option<i64>,
     precision: Option<i64>,
     maximum_size: usize,
@@ -18,6 +18,15 @@ pub(crate) fn format_value(
     if width.is_some_and(|width| width > maximum_size) {
         return Err(format_error(expression, "largura de saída excede o limite"));
     }
+    let prefix = if width.is_none()
+        && matches!(
+            value,
+            Value::Integer(_) | Value::Real(_) | Value::Logical(_)
+        ) {
+        " "
+    } else {
+        ""
+    };
     let content = match value {
         Value::Real(number) => {
             let formatted = if let Some(precision) = precision {
@@ -36,19 +45,14 @@ pub(crate) fn format_value(
             apply_width(formatted, width)
         }
         Value::Integer(_) | Value::Logical(_) => apply_width(value.to_text(), width),
-        Value::Text(text) => apply_width(text.clone(), width),
+        Value::Text(text) => apply_width(text, width),
         Value::Array(_) | Value::Void => value.to_text(),
     };
-    let prefix = if width.is_none()
-        && matches!(
-            value,
-            Value::Integer(_) | Value::Real(_) | Value::Logical(_)
-        ) {
-        " "
+    let output = if prefix.is_empty() {
+        content
     } else {
-        ""
+        format!("{prefix}{content}")
     };
-    let output = format!("{prefix}{content}");
     if output.len() > maximum_size {
         return Err(format_error(expression, "texto formatado excede o limite"));
     }

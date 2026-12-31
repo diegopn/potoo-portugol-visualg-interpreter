@@ -24,7 +24,7 @@ impl<'a> Interpreter<'a> {
             return Ok(());
         }
         let text = crate::format::format_value(
-            &value,
+            value,
             width,
             precision,
             self.options.max_string_bytes,
@@ -59,7 +59,7 @@ impl<'a> Interpreter<'a> {
     pub(super) fn read_into(&mut self, target: &Expression) -> Result<(), Diagnostic> {
         let (cell, data_type, variable_name) = match &target.kind {
             ExpressionKind::Index { name, indexes } => {
-                let binding = self.environment.lookup(name, target)?;
+                let data_type = self.environment.lookup(name, target)?.data_type;
                 let values = indexes
                     .iter()
                     .map(|index| self.evaluate_integer(index))
@@ -75,7 +75,7 @@ impl<'a> Interpreter<'a> {
                     .map(i64::to_string)
                     .collect::<Vec<_>>()
                     .join(", ");
-                (cell, binding.data_type, format!("{name}[{indices}]"))
+                (cell, data_type, format!("{name}[{indices}]"))
             }
             ExpressionKind::Identifier(name) => {
                 let (cell, data_type) = self.locate_cell(target)?;
@@ -171,7 +171,7 @@ impl<'a> Interpreter<'a> {
             if echo.is_some() || self.random_range.is_some() {
                 let value = cell.borrow().clone();
                 let text = crate::format::format_value(
-                    &value,
+                    value,
                     None,
                     None,
                     self.options.max_string_bytes,

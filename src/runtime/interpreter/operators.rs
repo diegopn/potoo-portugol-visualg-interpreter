@@ -148,6 +148,11 @@ pub(super) fn compare_values(
     let ordering = match (&left, &right) {
         (Value::Integer(left), Value::Integer(right)) => Some(left.cmp(right)),
         (Value::Real(left), Value::Real(right)) => left.partial_cmp(right),
+        (Value::Text(left), Value::Text(right)) if left.is_ascii() && right.is_ascii() => Some(
+            left.bytes()
+                .map(|byte| byte.to_ascii_lowercase())
+                .cmp(right.bytes().map(|byte| byte.to_ascii_lowercase())),
+        ),
         (Value::Text(left), Value::Text(right)) => {
             Some(left.to_lowercase().cmp(&right.to_lowercase()))
         }

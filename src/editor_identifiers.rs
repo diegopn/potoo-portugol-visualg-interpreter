@@ -46,11 +46,9 @@ pub fn editor_declared_identifiers(source: &str) -> Vec<String> {
         return Vec::new();
     };
     let mut names = Vec::<String>::new();
+    let mut seen = std::collections::HashSet::new();
     let mut add = |name: &str| {
-        if !names
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(name))
-        {
+        if seen.insert(name.to_ascii_lowercase()) {
             names.push(name.to_owned());
         }
     };

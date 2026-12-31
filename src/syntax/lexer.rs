@@ -29,6 +29,7 @@ struct Scanner<'a> {
     column: usize,
     token_start: usize,
     tokens: Vec<Token>,
+    collect_tokens: bool,
     regions: Option<crate::editor::EditorRegions<'a>>,
 }
 
@@ -41,6 +42,7 @@ impl<'a> Scanner<'a> {
             column: 1,
             token_start: 0,
             tokens: Vec::new(),
+            collect_tokens: true,
             regions: None,
         }
     }
@@ -109,7 +111,9 @@ impl<'a> Scanner<'a> {
                 '<' | '>' => self.scan_comparison(line, column),
                 '+' | '-' | '*' | '/' | '\\' | '^' | '%' | '=' => {
                     self.advance();
-                    self.push(TokenKind::Operator(character.to_string()), line, column);
+                    if self.collect_tokens {
+                        self.push(TokenKind::Operator(character.to_string()), line, column);
+                    }
                 }
                 '(' | ')' | '[' | ']' | ',' | ':' | ';' => {
                     self.advance();
@@ -118,7 +122,9 @@ impl<'a> Scanner<'a> {
                 '.' if self.peek(1) == Some('.') => {
                     self.advance();
                     self.advance();
-                    self.push(TokenKind::Operator("..".to_owned()), line, column);
+                    if self.collect_tokens {
+                        self.push(TokenKind::Operator("..".to_owned()), line, column);
+                    }
                 }
                 '.' => {
                     self.advance();
@@ -145,8 +151,10 @@ impl<'a> Scanner<'a> {
         while self.current().is_some_and(is_identifier_continue) && !self.cancelled() {
             self.advance();
         }
-        let identifier = self.source[start..self.index].to_lowercase();
-        self.push(TokenKind::Identifier(identifier), line, column);
+        if self.collect_tokens {
+            let identifier = self.source[start..self.index].to_lowercase();
+            self.push(TokenKind::Identifier(identifier), line, column);
+        }
     }
 
     fn scan_number(&mut self, line: usize, column: usize) -> Result<(), Vec<Diagnostic>> {
@@ -245,7 +253,9 @@ impl<'a> Scanner<'a> {
                 '"' if self.peek(1) == Some('"') => {
                     self.advance();
                     self.advance();
-                    value.push('"');
+                    if self.collect_tokens {
+                        value.push('"');
+                    }
                 }
                 '"' => {
                     self.advance();
@@ -255,7 +265,9 @@ impl<'a> Scanner<'a> {
                 '\n' | '\r' => break,
                 _ => {
                     self.advance();
-                    value.push(character);
+                    if self.collect_tokens {
+                        value.push(character);
+                    }
                 }
             }
         }
@@ -294,7 +306,9 @@ impl<'a> Scanner<'a> {
             ('>', _) => ">",
             _ => unreachable!("only comparison characters enter this function"),
         };
-        self.push(TokenKind::Operator(operator.to_owned()), line, column);
+        if self.collect_tokens {
+            self.push(TokenKind::Operator(operator.to_owned()), line, column);
+        }
     }
 
     fn skip_comment(&mut self) {
@@ -342,6 +356,9 @@ impl<'a> Scanner<'a> {
     }
 
     fn push(&mut self, kind: TokenKind, line: usize, column: usize) {
+        if !self.collect_tokens {
+            return;
+        }
         self.tokens.push(Token {
             kind,
             line,
@@ -403,6 +420,7 @@ pub(crate) fn editor_regions(
     cancelled: &dyn Fn() -> bool,
 ) -> Option<Vec<crate::SourceRegion>> {
     let mut scanner = Scanner::new(source);
+    scanner.collect_tokens = false;
     scanner.regions = Some(crate::editor::EditorRegions::new(cancelled));
     while scanner.current().is_some() && !scanner.cancelled() {
         let before = scanner.index;
