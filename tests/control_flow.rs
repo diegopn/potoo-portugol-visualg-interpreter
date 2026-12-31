@@ -348,3 +348,21 @@ fimalgoritmo
 
     assert_eq!(io.output, " 9223372036854775807| -9223372036854775808");
 }
+
+#[test]
+fn binary_chains_keep_precedence_and_short_circuiting() {
+    let source = r#"algoritmo "expressoes"
+var
+  valor: inteiro
+inicio
+  valor <- 2 + 3 * 4 + 5
+  se falso e (1 / 0 = 0) entao
+    valor <- 0
+  fimse
+  escreval(valor)
+fimalgoritmo
+"#;
+    let mut io = TestIo::default();
+    execute(source, &mut io).unwrap();
+    assert_eq!(io.output, " 19\n");
+}

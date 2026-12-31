@@ -336,3 +336,30 @@ fn accepts_only_the_signed_minimum_integer_literal() {
         .is_err()
     );
 }
+
+#[test]
+fn formatted_text_preserves_unicode_width_and_unformatted_output() {
+    let source =
+        "algoritmo \"a\"\ninicio\nescreva(\"ç🙂\":4, \"|\", \"ação\", \"|\", 7)\nfimalgoritmo\n";
+    let mut io = TestIo::default();
+    execute(source, &mut io).expect("formatted output");
+    assert_eq!(io.output, "  ç🙂|ação| 7");
+}
+
+#[test]
+fn text_comparisons_preserve_unicode_lowercase_order() {
+    let source = r#"algoritmo "comparação"
+inicio
+  escreval("aBc" = "AbC")
+  escreval("aZ" < "Ba")
+  escreval("K" = "k")
+  escreval("İ" = "i̇")
+  escreval("Straße" = "STRASSE")
+fimalgoritmo"#;
+    let mut io = TestIo::default();
+    execute(source, &mut io).expect("comparisons should execute");
+    assert_eq!(
+        io.output,
+        " VERDADEIRO\n VERDADEIRO\n VERDADEIRO\n VERDADEIRO\n FALSO\n"
+    );
+}

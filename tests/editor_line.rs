@@ -29,3 +29,21 @@ fimalgoritmo"#;
     assert_eq!(returned.return_type.as_deref(), Some("inteiro"));
     assert!(editor_line(&program, source, 8).is_none());
 }
+
+#[test]
+fn header_lookup_respects_comments_and_line_bounds() {
+    let source = "// algoritmo falso\r\n  ALGORITMO \"ação\"\r\ninicio\r\nfimalgoritmo\r\n";
+    let program = parse(source).expect("valid program");
+    assert!(editor_line(&program, source, 0).is_none());
+    assert!(editor_line(&program, source, 1).is_none());
+    let header = editor_line(&program, source, 2).unwrap();
+    assert_eq!((header.construct, header.column), (C::Program, 3));
+    assert!(editor_line(&program, source, 6).is_none());
+    let with_invalid_tail = format!("{source}@ \"incompleto");
+    assert_eq!(
+        editor_line(&program, &with_invalid_tail, 2)
+            .unwrap()
+            .construct,
+        C::Program
+    );
+}

@@ -58,8 +58,8 @@ pub struct EditorLineAnalysis {
 
 /// Inspects a line of an already parsed program, including nested statements.
 pub fn editor_line(program: &Program, source: &str, line: usize) -> Option<EditorLineAnalysis> {
-    if source.lines().nth(line.saturating_sub(1)).is_some_and(|row| row.trim_start().to_lowercase().starts_with("algoritmo"))
-        && let Some(token) = crate::syntax::lexer::lex_for_editor(source).iter().find(|token| {
+    if source.lines().nth(line.saturating_sub(1)).is_some_and(|row| row.trim_start().get(..9).is_some_and(|prefix| prefix.eq_ignore_ascii_case("algoritmo")))
+        && let Some(token) = crate::syntax::lexer::lex_for_editor(&source[..source.split_inclusive('\n').take(line).map(str::len).sum::<usize>()]).iter().find(|token| {
             token.line == line && matches!(&token.kind, crate::syntax::lexer::TokenKind::Identifier(word) if word == "algoritmo")
         }) {
         return Some(EditorLineAnalysis {

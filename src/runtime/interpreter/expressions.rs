@@ -103,8 +103,17 @@ impl<'a> Interpreter<'a> {
         &mut self,
         expression: &Expression,
     ) -> Result<Value, Diagnostic> {
+        let ExpressionKind::Binary {
+            left,
+            operator,
+            right,
+        } = &expression.kind
+        else {
+            unreachable!("binary chain requires a binary expression")
+        };
+        let outer = (expression, left.as_ref(), operator.as_str(), right.as_ref());
         let mut nodes = Vec::new();
-        let mut current = expression;
+        let mut current = left.as_ref();
         while let ExpressionKind::Binary {
             left,
             operator,
@@ -119,7 +128,7 @@ impl<'a> Interpreter<'a> {
         if self.stopped {
             return Ok(Value::Void);
         }
-        for (node, left, operator, right) in nodes.into_iter().rev() {
+        for (node, left, operator, right) in nodes.into_iter().rev().chain(std::iter::once(outer)) {
             if self.stopped {
                 return Ok(Value::Void);
             }
@@ -168,16 +177,17 @@ impl<'a> Interpreter<'a> {
                         &format!("o vetor '{name}' exige índice"),
                     ));
                 }
-                Ok((binding.value, binding.data_type))
+                Ok((binding.value.clone(), binding.data_type))
             }
             ExpressionKind::Index { name, indexes } => {
                 let binding = self.environment.lookup(name, expression)?;
+                let (value, data_type) = (binding.value.clone(), binding.data_type);
                 let index_values = indexes
                     .iter()
                     .map(|index| self.evaluate_integer(index))
                     .collect::<Result<Vec<_>, _>>()?;
                 if self.stopped {
-                    return Ok((binding.value, binding.data_type));
+                    return Ok((value, data_type));
                 }
                 if indexes.is_empty() {
                     return Err(runtime_error(expression, "esperado índice do vetor"));
@@ -185,7 +195,7 @@ impl<'a> Interpreter<'a> {
                 let cell = self
                     .environment
                     .index_cell(name, &index_values, expression, indexes)?;
-                Ok((cell, binding.data_type))
+                Ok((cell, data_type))
             }
             _ => Err(runtime_error(
                 expression,

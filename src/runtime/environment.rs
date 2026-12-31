@@ -191,7 +191,7 @@ impl Environment {
         &self,
         name: &str,
         expression: &Expression,
-    ) -> Result<Binding, Diagnostic> {
+    ) -> Result<&Binding, Diagnostic> {
         self.scopes
             .last()
             .and_then(|scope| scope.bindings.get(name))
@@ -200,7 +200,6 @@ impl Environment {
                     .first()
                     .and_then(|scope| scope.bindings.get(name))
             })
-            .cloned()
             .ok_or_else(|| {
                 Diagnostic::new(
                     DiagnosticKind::Runtime,
